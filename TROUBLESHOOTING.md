@@ -11,3 +11,7 @@ If workspace unlock fails, check the configured `VERITAS_API_KEY` and retry with
 If Analytics has no live results, run a query in the authenticated workspace first. History and analytics are populated from stored query logs.
 
 If Web retrieval fails, confirm `TAVILY_API_KEY` is configured. Web questions still use the model to draft and verify their answers.
+
+## Quick checks
+
+- **Page appears unstyled.** Check that `/static/style.css` loads with a CSS content type, then reload the page.
