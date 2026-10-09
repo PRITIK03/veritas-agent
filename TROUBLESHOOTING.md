@@ -15,3 +15,4 @@ If Web retrieval fails, confirm `TAVILY_API_KEY` is configured. Web questions st
 ## Quick checks
 
 - **Page appears unstyled.** Check that `/static/style.css` loads with a CSS content type, then reload the page.
+- **Service seems offline.** Open `/health` and confirm it returns `{"status":"ok"}`.
