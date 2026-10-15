@@ -15,6 +15,7 @@ If Web retrieval fails, confirm `TAVILY_API_KEY` is configured. Web questions st
 ## Quick checks
 
 - **Page appears unstyled.** Check that `/static/style.css` loads with a CSS content type, then reload the page.
+- **A style change is missing after deployment.** Check the CSS version in `static/index.html`, then refresh the page to fetch the updated asset.
 - **Service seems offline.** Open `/health` and confirm it returns `{"status":"ok"}`.
 - **Document answers are unavailable.** Open `/api/status` to inspect `index_ready`, `document_count`, and `chunk_count`.
 - **Preview answers look generic.** `?preview=1` uses sample interactions. Remove that parameter to use the configured workspace.
