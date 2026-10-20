@@ -18,3 +18,4 @@ If Web retrieval fails, confirm `TAVILY_API_KEY` is configured. Web questions st
 - **Service seems offline.** Open `/health` and confirm it returns `{"status":"ok"}`.
 - **Document answers are unavailable.** Open `/api/status` to inspect `index_ready`, `document_count`, and `chunk_count`.
 - **Preview answers look generic.** `?preview=1` uses sample interactions. Remove that parameter to use the configured workspace.
+- **The API explorer is missing.** `/docs` is available in development and disabled in production.
