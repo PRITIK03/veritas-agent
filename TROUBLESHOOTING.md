@@ -20,3 +20,4 @@ If Web retrieval fails, confirm `TAVILY_API_KEY` is configured. Web questions st
 - **Preview answers look generic.** `?preview=1` uses sample interactions. Remove that parameter to use the configured workspace.
 - **The API explorer is missing.** `/docs` is available in development and disabled in production.
 - **A question uses the wrong source.** Select Documents or Web explicitly to keep retrieval on that source.
+- **Costs differ from a provider invoice.** Token counts and cost values are estimates; check the configured per-million-token rates.
