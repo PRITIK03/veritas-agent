@@ -22,3 +22,4 @@ If Web retrieval fails, confirm `TAVILY_API_KEY` is configured. Web questions st
 - **A question uses the wrong source.** Select Documents or Web explicitly to keep retrieval on that source.
 - **Costs differ from a provider invoice.** Token counts and cost values are estimates; check the configured per-million-token rates.
 - **A separate frontend is blocked by the browser.** Set `CORS_ORIGINS` to its exact trusted origin; the same-origin UI needs no CORS entry.
+- **A production browser session does not persist.** Serve the app over HTTPS so the `Secure` session cookie can be sent.
