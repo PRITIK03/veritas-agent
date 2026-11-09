@@ -135,6 +135,8 @@ The JSON response cache is disabled by default. It stores full prompts and answe
 
 ## Maintenance and checks
 
+For common setup and runtime issues, see [Troubleshooting](TROUBLESHOOTING.md).
+
 - After changing `data/docs/`, run `python -m scripts.build_index` again.
 - After changing `sql/schema.sql`, apply it to existing databases with the `psql` command above.
 - `python -m scripts.test_db` checks a configured PostgreSQL connection.
