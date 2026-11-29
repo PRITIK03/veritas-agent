@@ -25,9 +25,7 @@ tabs.forEach(btn => {
 /* ── Theme toggle ── */
 function initTheme() {
   const saved = localStorage.getItem("veritas-theme");
-  if (saved === "dark") {
-    document.documentElement.setAttribute("data-theme", "dark");
-  }
+  if (saved === "dark") document.documentElement.setAttribute("data-theme", "dark");
 }
 
 document.getElementById("theme-toggle").addEventListener("click", () => {
@@ -79,7 +77,6 @@ async function submitQuery() {
   const input = document.getElementById("query-input");
   const query = input.value.trim();
   if (!query) return;
-  // Abort any previous in-flight request so rapid double-submits can't pile up.
   if (currentController) currentController.abort();
   currentController = new AbortController();
   const timeoutId = setTimeout(() => currentController.abort(), FRONTEND_TIMEOUT_MS);
@@ -88,10 +85,7 @@ async function submitQuery() {
   try {
     const resp = await fetch(`${API_BASE}/query`, {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "X-API-Key": API_KEY,
-      },
+      headers: { "Content-Type": "application/json", "X-API-Key": API_KEY },
       body: JSON.stringify({ query }),
       signal: currentController.signal,
     });
@@ -132,15 +126,6 @@ document.querySelectorAll(".example-chip").forEach(chip => {
   });
 });
 
-/* ── How this works toggle ── */
-document.getElementById("how-toggle").addEventListener("click", () => {
-  const body = document.getElementById("how-body");
-  const toggle = document.getElementById("how-toggle");
-  const open = body.classList.toggle("hidden");
-  toggle.querySelector(".how-chevron").textContent = open ? "⌄" : "⌃";
-  toggle.setAttribute("aria-expanded", String(!open));
-});
-
 /* ── Copy full run as Markdown ── */
 document.getElementById("copy-run").addEventListener("click", () => {
   if (!lastRun) { showToast("No run to copy yet — ask a question first.", "warning"); return; }
@@ -174,19 +159,11 @@ function resetFlow() {
 
 function animateFlow(data) {
   resetFlow();
-  const flowPanel = document.getElementById("flow-panel");
-  flowPanel.classList.remove("hidden");
-
-  const route = data.route || "rag";
+  document.getElementById("flow-panel").classList.remove("hidden");
   const retryCount = data.retry_count ?? 0;
-  const grounded = data.grounded;
-  const hasRetry = retryCount > 0;
-
-  document.getElementById("flow-route").textContent = `Route: ${route}`;
+  document.getElementById("flow-route").textContent = `Route: ${data.route || "rag"}`;
   document.getElementById("flow-retry").textContent = `Retry: ${retryCount}`;
-
   const delay = 350;
-
   function activateNode(name, index) {
     setTimeout(() => {
       const node = document.querySelector(`.flow-node[data-node="${name}"]`);
@@ -195,12 +172,10 @@ function animateFlow(data) {
       if (index > 0 && edges[index - 1]) edges[index - 1].classList.add("active");
     }, index * delay);
   }
-
   activateNode("router", 0);
   activateNode("specialist", 1);
   activateNode("grounding", 2);
-
-  if (hasRetry) {
+  if (retryCount > 0) {
     setTimeout(() => {
       document.getElementById("retry-edge").classList.remove("hidden");
       document.querySelector(".flow-node[data-node='retry']").classList.remove("hidden");
@@ -219,9 +194,8 @@ function renderAnswer(d) {
   const panel = document.getElementById("answer-panel");
   panel.classList.remove("hidden");
   panel.style.animation = "none";
-  panel.offsetHeight; // reflow
+  panel.offsetHeight;
   panel.style.animation = "";
-
   const badge = document.getElementById("verdict-badge");
   badge.className = "badge";
   if (d.failure_reason) {
@@ -234,14 +208,11 @@ function renderAnswer(d) {
     badge.classList.add("unverified");
     badge.textContent = "UNVERIFIED";
   }
-
   document.getElementById("route-label").textContent = d.route || "—";
   document.getElementById("answer-text").textContent = d.answer || "";
-
   const copyAnswer = document.getElementById("copy-answer");
   copyAnswer.textContent = "Copy";
   copyAnswer.onclick = () => copyToClipboard(d.answer || "", copyAnswer);
-
   const srcSection = document.getElementById("sources-section");
   const srcList = document.getElementById("sources-list");
   if (d.sources && d.sources.length > 0) {
@@ -258,9 +229,7 @@ function renderAnswer(d) {
   } else {
     srcSection.classList.add("hidden");
   }
-
-  const stats = document.getElementById("run-stats");
-  stats.classList.remove("hidden");
+  document.getElementById("run-stats").classList.remove("hidden");
   document.getElementById("stat-latency").textContent = (d.latency_ms ?? "—") + " ms";
   document.getElementById("stat-input-tokens").textContent = d.input_tokens ?? "—";
   document.getElementById("stat-output-tokens").textContent = d.output_tokens ?? "—";
@@ -287,11 +256,8 @@ async function loadHistory() {
   loading.classList.remove("hidden");
   empty.classList.add("hidden");
   body.classList.add("hidden");
-
   try {
-    const resp = await fetch(`${API_BASE}/analytics/recent`, {
-      headers: { "X-API-Key": API_KEY },
-    });
+    const resp = await fetch(`${API_BASE}/analytics/recent`, { headers: { "X-API-Key": API_KEY } });
     const data = await resp.json();
     loading.classList.add("hidden");
     if (!data.length) {
@@ -331,10 +297,7 @@ function renderHistory(rows) {
       </div>
     `;
   }).join("");
-
-  container.querySelectorAll(".history-row").forEach(row => {
-    row.addEventListener("click", () => row.classList.toggle("expanded"));
-  });
+  container.querySelectorAll(".history-row").forEach(row => row.addEventListener("click", () => row.classList.toggle("expanded")));
 }
 
 function escapeHtml(str) {
@@ -350,25 +313,19 @@ async function loadAnalytics() {
   loading.classList.remove("hidden");
   empty.classList.add("hidden");
   body.classList.add("hidden");
-
   try {
-    const resp = await fetch(`${API_BASE}/analytics`, {
-      headers: { "X-API-Key": API_KEY },
-    });
+    const resp = await fetch(`${API_BASE}/analytics`, { headers: { "X-API-Key": API_KEY } });
     const data = await resp.json();
     loading.classList.add("hidden");
     body.classList.remove("hidden");
-
     animateValue("a-total", data.total_queries ?? 0, 0, 800, v => Math.round(v));
     animateValue("a-session", data.queries_this_session ?? 0, 0, 800, v => Math.round(v));
     animateValue("a-latency", data.avg_latency_ms ?? 0, 0, 800, v => Math.round(v) + "ms");
     animateValue("a-cost", data.avg_estimated_cost_usd ?? 0, 0, 800, v => "$" + v.toFixed(4));
     animateValue("a-total-cost", data.total_estimated_cost_usd ?? 0, 0, 800, v => "$" + v.toFixed(4));
-
     const rate = data.grounding_success_rate_pct ?? 0;
     document.getElementById("a-rate-pct").textContent = rate.toFixed(0) + "%";
     document.getElementById("a-progress-bar").style.width = rate + "%";
-
     const total = (data.route_counts?.rag || 0) + (data.route_counts?.web_search || 0) || 1;
     const ragPct = ((data.route_counts?.rag || 0) / total) * 100;
     const webPct = ((data.route_counts?.web_search || 0) / total) * 100;
@@ -376,7 +333,6 @@ async function loadAnalytics() {
     document.getElementById("a-rag-val").textContent = data.route_counts?.rag ?? 0;
     document.getElementById("a-web-bar").style.width = webPct + "%";
     document.getElementById("a-web-val").textContent = data.route_counts?.web_search ?? 0;
-
     loadTrendChart();
   } catch (err) {
     loading.classList.add("hidden");
@@ -403,9 +359,7 @@ function easeOutQuad(t) { return t * (2 - t); }
 /* ── Trend chart ── */
 async function loadTrendChart() {
   try {
-    const resp = await fetch(`${API_BASE}/analytics/trend`, {
-      headers: { "X-API-Key": API_KEY },
-    });
+    const resp = await fetch(`${API_BASE}/analytics/trend`, { headers: { "X-API-Key": API_KEY } });
     const data = await resp.json();
     renderTrendChart(data);
   } catch (err) {
@@ -417,57 +371,27 @@ function renderTrendChart(data) {
   const ctx = document.getElementById("trend-chart").getContext("2d");
   const labels = data.map((_, i) => `#${i + 1}`);
   const costs = data.map(d => d.estimated_cost_usd);
-  const pointColors = data.map(d => d.grounded ? "#0F766E" : "#C2410C");
-
-  if (trendChart) {
-    trendChart.destroy();
-  }
-
+  const pointColors = data.map(d => d.grounded ? "#6158d9" : "#c54646");
+  if (trendChart) trendChart.destroy();
   const isDark = document.documentElement.getAttribute("data-theme") === "dark";
-  const gridColor = isDark ? "#333333" : "#E7E5E4";
-  const textColor = isDark ? "#A0A0A0" : "#78716C";
-
+  const gridColor = isDark ? "#30312e" : "#e8e8e5";
+  const textColor = isDark ? "#a4a59f" : "#777872";
   trendChart = new Chart(ctx, {
     type: "line",
-    data: {
-      labels,
-      datasets: [{
-        label: "Cost per query ($)",
-        data: costs,
-        borderColor: "#0F766E",
-        backgroundColor: "rgba(15, 118, 110, 0.08)",
-        pointBackgroundColor: pointColors,
-        pointBorderColor: pointColors,
-        pointRadius: 5,
-        pointHoverRadius: 7,
-        tension: 0.3,
-        fill: true,
-      }],
-    },
+    data: { labels, datasets: [{
+      label: "Cost per query ($)", data: costs, borderColor: "#6158d9",
+      backgroundColor: "rgba(97, 88, 217, 0.08)", pointBackgroundColor: pointColors,
+      pointBorderColor: pointColors, pointRadius: 4, pointHoverRadius: 6, tension: 0.32, fill: true,
+    }] },
     options: {
-      responsive: true,
-      maintainAspectRatio: false,
+      responsive: true, maintainAspectRatio: false,
       plugins: {
         legend: { display: false },
-        tooltip: {
-          callbacks: {
-            label: ctx => `$${ctx.parsed.y.toFixed(6)} · ${data[ctx.dataIndex].grounded ? "Grounded" : "Not grounded"}`,
-          },
-        },
+        tooltip: { callbacks: { label: ctx => `$${ctx.parsed.y.toFixed(6)} · ${data[ctx.dataIndex].grounded ? "Grounded" : "Not grounded"}` } },
       },
       scales: {
-        x: {
-          grid: { color: gridColor, drawBorder: false },
-          ticks: { color: textColor, font: { size: 10, family: "'JetBrains Mono', monospace" } },
-        },
-        y: {
-          grid: { color: gridColor, drawBorder: false },
-          ticks: {
-            color: textColor,
-            font: { size: 10, family: "'JetBrains Mono', monospace" },
-            callback: v => "$" + v.toFixed(5),
-          },
-        },
+        x: { grid: { color: gridColor, drawBorder: false }, ticks: { color: textColor, font: { size: 10, family: "'DM Mono', monospace" } } },
+        y: { grid: { color: gridColor, drawBorder: false }, ticks: { color: textColor, font: { size: 10, family: "'DM Mono', monospace" }, callback: v => "$" + v.toFixed(5) } },
       },
     },
   });

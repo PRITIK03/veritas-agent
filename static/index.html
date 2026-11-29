@@ -3,60 +3,47 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Veritas Agent — Grounded RAG with Verification</title>
-  <meta name="description" content="Evidence-first QA agent: grounded RAG + web search, verification, source citations, and analytics. Built with LangGraph, Gemini, FAISS, Tavily, and FastAPI.">
+  <meta name="theme-color" content="#f7f7f5">
+  <title>Veritas</title>
+  <meta name="description" content="Ask questions and get answers grounded in sources.">
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
   <div class="app">
     <header class="topbar">
-      <div class="topbar-left">
-        <span class="logo">Veritas</span>
-        <span class="logo-dot">.</span>
-        <span class="logo-tag">QA</span>
-      </div>
-      <nav class="tabs" role="tablist">
+      <a class="brand" href="#" aria-label="Veritas home">
+        <span class="brand-mark" aria-hidden="true">v</span>
+        <span class="logo">veritas</span>
+      </a>
+      <nav class="tabs" role="tablist" aria-label="Workspace">
         <button class="tab active" data-tab="ask" role="tab" aria-selected="true">Ask</button>
         <button class="tab" data-tab="history" role="tab" aria-selected="false">History</button>
         <button class="tab" data-tab="analytics" role="tab" aria-selected="false">Analytics</button>
       </nav>
       <button id="theme-toggle" class="theme-toggle" aria-label="Toggle dark mode" title="Toggle dark mode">
-        <span class="theme-icon light">☀</span>
-        <span class="theme-icon dark">☾</span>
+        <span class="theme-icon light" aria-hidden="true">☼</span>
+        <span class="theme-icon dark" aria-hidden="true">☾</span>
       </button>
     </header>
 
     <main class="main">
-      <!-- ASK TAB -->
       <section class="tab-panel active" data-tab="ask" role="tabpanel">
         <div class="ask-container">
-          <div class="how-box">
-            <button id="how-toggle" class="how-toggle" aria-expanded="false">
-              How this works <span class="how-chevron">⌄</span>
-            </button>
-            <div id="how-body" class="how-body hidden">
-              <p>Your question is <strong>routed</strong> between the internal knowledge base and live web search.</p>
-              <p>An answer is drafted from the retrieved sources, then <strong>self-verified</strong> against them before you see it.</p>
-              <p>If verification fails, the agent retries once with a broader search — otherwise it tells you honestly what it couldn't verify.</p>
-            </div>
-          </div>
+          <h1 class="ask-title">Ask a question</h1>
           <div class="query-row">
-            <textarea id="query-input" class="query-area" placeholder="Ask a question about the documents..." rows="2" aria-label="Query"></textarea>
-            <button id="submit-btn" class="btn-submit">Submit</button>
+            <textarea id="query-input" class="query-area" placeholder="Ask anything…" rows="3" aria-label="Question"></textarea>
+            <button id="submit-btn" class="btn-submit" aria-label="Ask question"><span>Ask</span><span aria-hidden="true">↗</span></button>
           </div>
-          <div class="kb-indicator">Indexed: Nimbus Cloud (pricing/security/API) + HR-IT Policies (remote work/expenses/security)</div>
-          <div class="example-chips">
-            <button class="example-chip" data-query="What are the storage limits on paid tiers?">What are the storage limits on paid tiers?</button>
-            <button class="example-chip" data-query="What's the remote work core hours policy?">What's the remote work core hours policy?</button>
-            <button class="example-chip" data-query="How do I authenticate with the Nimbus API?">How do I authenticate with the Nimbus API?</button>
-            <button class="example-chip" data-query="What is the expense reimbursement deadline?">What is the expense reimbursement deadline?</button>
-            <button class="example-chip" data-query="What does the IT security policy say about passwords?">What does the IT security policy say about passwords?</button>
+          <div class="example-chips" aria-label="Suggested questions">
+            <button class="example-chip" data-query="What are the storage limits on paid tiers?">Storage limits</button>
+            <button class="example-chip" data-query="What's the remote work core hours policy?">Remote work policy</button>
+            <button class="example-chip" data-query="How do I authenticate with the Nimbus API?">API authentication</button>
           </div>
-          <div id="loading" class="loading hidden" aria-live="polite">Searching...</div>
+          <div id="loading" class="loading hidden" aria-live="polite">Searching…</div>
           <div id="skeleton" class="skeleton hidden" aria-live="polite" aria-label="Loading answer">
             <div class="skeleton-block skeleton-badge"></div>
             <div class="skeleton-block skeleton-answer"></div>
@@ -64,13 +51,13 @@
           </div>
 
           <div id="flow-panel" class="flow-panel hidden">
-            <div class="flow-title">Execution trace</div>
+            <div class="flow-title">Execution</div>
             <div class="flow-diagram" id="flow-diagram">
               <div class="flow-node" data-node="router" data-label="Router"></div>
               <div class="flow-edge"></div>
-              <div class="flow-node" data-node="specialist" data-label="Specialist"></div>
+              <div class="flow-node" data-node="specialist" data-label="Search"></div>
               <div class="flow-edge"></div>
-              <div class="flow-node" data-node="grounding" data-label="Grounding"></div>
+              <div class="flow-node" data-node="grounding" data-label="Verify"></div>
               <div class="flow-edge retry-edge hidden" id="retry-edge"></div>
               <div class="flow-node retry-node hidden" data-node="retry" data-label="Retry"></div>
               <div class="flow-edge"></div>
@@ -99,93 +86,54 @@
               <div class="stat-item"><span class="stat-key">Output</span><span id="stat-output-tokens" class="stat-val"></span></div>
               <div class="stat-item"><span class="stat-key">Cost</span><span id="stat-cost" class="stat-val"></span></div>
             </div>
-            <button class="copy-btn" id="copy-run" title="Copy full run as Markdown">Copy full run as Markdown</button>
+            <button class="copy-btn copy-run" id="copy-run" title="Copy full run as Markdown">Copy run</button>
             <div id="error-banner" class="error hidden" role="alert"></div>
           </div>
         </div>
       </section>
 
-      <!-- HISTORY TAB -->
       <section class="tab-panel" data-tab="history" role="tabpanel">
         <div class="history-container">
-          <div class="analytics-title">History</div>
-          <div id="history-loading" class="loading">Loading...</div>
-          <div id="history-empty" class="empty hidden">No queries yet. Ask something first.</div>
-          <div id="history-body" class="hidden">
-            <div class="history-table" id="history-table"></div>
-          </div>
+          <h1 class="page-title">History</h1>
+          <div id="history-loading" class="loading">Loading…</div>
+          <div id="history-empty" class="empty hidden">No questions yet.</div>
+          <div id="history-body" class="hidden"><div class="history-table" id="history-table"></div></div>
         </div>
       </section>
 
-      <!-- ANALYTICS TAB -->
       <section class="tab-panel" data-tab="analytics" role="tabpanel">
         <div class="analytics-container">
-          <div class="analytics-title">Query Analytics</div>
-          <div id="analytics-loading" class="loading">Loading...</div>
-          <div id="analytics-empty" class="empty hidden">No queries yet. Ask something first.</div>
+          <h1 class="page-title">Analytics</h1>
+          <div id="analytics-loading" class="loading">Loading…</div>
+          <div id="analytics-empty" class="empty hidden">No questions yet.</div>
           <div id="analytics-body" class="hidden">
             <div class="stats-grid">
-              <div class="metric-card">
-                <div class="metric-num" id="a-total">0</div>
-                <div class="metric-label">Queries</div>
-              </div>
-              <div class="metric-card">
-                <div class="metric-num" id="a-session">0</div>
-                <div class="metric-label">This session</div>
-              </div>
-              <div class="metric-card">
-                <div class="metric-num" id="a-latency">0ms</div>
-                <div class="metric-label">Avg latency</div>
-              </div>
-              <div class="metric-card">
-                <div class="metric-num" id="a-cost">$0.00</div>
-                <div class="metric-label">Avg cost</div>
-              </div>
-              <div class="metric-card">
-                <div class="metric-num" id="a-total-cost">$0.00</div>
-                <div class="metric-label">Total cost</div>
-              </div>
+              <div class="metric-card"><div class="metric-num" id="a-total">0</div><div class="metric-label">Queries</div></div>
+              <div class="metric-card"><div class="metric-num" id="a-session">0</div><div class="metric-label">This session</div></div>
+              <div class="metric-card"><div class="metric-num" id="a-latency">0ms</div><div class="metric-label">Avg latency</div></div>
+              <div class="metric-card"><div class="metric-num" id="a-cost">$0.00</div><div class="metric-label">Avg cost</div></div>
+              <div class="metric-card"><div class="metric-num" id="a-total-cost">$0.00</div><div class="metric-label">Total cost</div></div>
             </div>
             <div class="section-block">
-              <div class="section-head">
-                <span class="section-title">Grounding rate</span>
-                <span class="section-pct" id="a-rate-pct">0%</span>
-              </div>
-              <div class="bar-track">
-                <div class="bar-fill" id="a-progress-bar" style="width:0%"></div>
-              </div>
+              <div class="section-head"><span class="section-title">Grounding rate</span><span class="section-pct" id="a-rate-pct">0%</span></div>
+              <div class="bar-track"><div class="bar-fill" id="a-progress-bar" style="width:0%"></div></div>
             </div>
             <div class="section-block">
-              <div class="section-head">
-                <span class="section-title">Route split</span>
-              </div>
+              <div class="section-head"><span class="section-title">Routes</span></div>
               <div class="split-bars">
-                <div class="split-row">
-                  <span class="split-name">RAG</span>
-                  <div class="split-track"><div class="split-fill rag" id="a-rag-bar" style="width:0%"></div></div>
-                  <span class="split-num" id="a-rag-val">0</span>
-                </div>
-                <div class="split-row">
-                  <span class="split-name">Web</span>
-                  <div class="split-track"><div class="split-fill web" id="a-web-bar" style="width:0%"></div></div>
-                  <span class="split-num" id="a-web-val">0</span>
-                </div>
+                <div class="split-row"><span class="split-name">RAG</span><div class="split-track"><div class="split-fill rag" id="a-rag-bar" style="width:0%"></div></div><span class="split-num" id="a-rag-val">0</span></div>
+                <div class="split-row"><span class="split-name">Web</span><div class="split-track"><div class="split-fill web" id="a-web-bar" style="width:0%"></div></div><span class="split-num" id="a-web-val">0</span></div>
               </div>
             </div>
             <div class="section-block chart-block">
-              <div class="section-head">
-                <span class="section-title">Cost &amp; grounding trend</span>
-              </div>
-              <div class="chart-wrap">
-                <canvas id="trend-chart" height="200"></canvas>
-              </div>
+              <div class="section-head"><span class="section-title">Cost &amp; grounding</span></div>
+              <div class="chart-wrap"><canvas id="trend-chart" height="200"></canvas></div>
             </div>
           </div>
         </div>
       </section>
     </main>
   </div>
-
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <script src="/static/app.js"></script>
   <div id="toast-container" aria-live="polite"></div>
