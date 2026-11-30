@@ -5,3 +5,5 @@ If the service refuses to start, compare local settings with `.env.example`. Pro
 If document search reports an unavailable knowledge base, add plain-text files under `data/docs/`, run `python -m scripts.build_index`, and restart the service.
 
 If query history fails, run `python -m scripts.test_db` against the configured database. Apply `sql/schema.sql` if the query history table or indexes are missing.
+
+If workspace unlock fails, check the configured `VERITAS_API_KEY` and retry with that key. Local development can leave it blank, while production requires a long key.
