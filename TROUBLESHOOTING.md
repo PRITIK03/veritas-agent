@@ -7,3 +7,5 @@ If document search reports an unavailable knowledge base, add plain-text files u
 If query history fails, run `python -m scripts.test_db` against the configured database. Apply `sql/schema.sql` if the query history table or indexes are missing.
 
 If workspace unlock fails, check the configured `VERITAS_API_KEY` and retry with that key. Local development can leave it blank, while production requires a long key.
+
+If Analytics has no live results, run a query in the authenticated workspace first. History and analytics are populated from stored query logs.
