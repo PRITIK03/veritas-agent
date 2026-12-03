@@ -9,3 +9,5 @@ If query history fails, run `python -m scripts.test_db` against the configured d
 If workspace unlock fails, check the configured `VERITAS_API_KEY` and retry with that key. Local development can leave it blank, while production requires a long key.
 
 If Analytics has no live results, run a query in the authenticated workspace first. History and analytics are populated from stored query logs.
+
+If Web retrieval fails, confirm `TAVILY_API_KEY` is configured. Web questions still use the model to draft and verify their answers.
