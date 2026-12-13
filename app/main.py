@@ -5,7 +5,7 @@ import os
 import time
 import threading
 from contextlib import asynccontextmanager
-from typing import Dict, List, Optional
+from typing import Dict, List, Literal, Optional
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
@@ -156,6 +156,7 @@ class SessionRequest(BaseModel):
 
 class QueryRequest(BaseModel):
     query: str = Field(min_length=1, max_length=settings.MAX_QUERY_LENGTH)
+    scope: Literal["auto", "rag", "web_search"] = "auto"
 
     @field_validator("query", mode="before")
     @classmethod
@@ -249,7 +250,7 @@ def query_endpoint(req: QueryRequest, _: None = Depends(require_api_key)):
         _query_count += 1
     start = time.perf_counter()
     initial_state = {
-        "query": req.query, "route": "", "context": [], "sources": [],
+        "query": req.query, "scope": req.scope, "route": "", "context": [], "sources": [],
         "answer": "", "grounded": False, "failure_reason": None,
         "input_tokens": 0, "output_tokens": 0, "retry_count": 0,
     }

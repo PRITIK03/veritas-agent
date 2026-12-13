@@ -28,7 +28,7 @@ The real workspace runs as a same-origin web application backed by FastAPI. It u
 
 ## Capabilities and Constraints
 
-- Ask questions across the indexed documents and live web; the router selects the source path.
+- Ask questions across the indexed documents and live web; Auto selects the source, and the user can choose Documents or Web explicitly.
 - Retry retrieval once after a failed verification; missing sources and malformed or failed verifier output remain unverified.
 - View sources, execution route, verdict, failure reason, estimated cost, latency and token estimates; inspect saved history and aggregate analytics.
 - Production use requires provider credentials, a PostgreSQL service, HTTPS, and `VERITAS_API_KEY`; these are not available to a static preview.

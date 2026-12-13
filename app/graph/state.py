@@ -1,7 +1,9 @@
-from typing import TypedDict, List, Dict, Optional
+from typing import List, Dict, Optional
+from typing_extensions import NotRequired, TypedDict
 
 class GraphState(TypedDict):
     query: str
+    scope: NotRequired[str]
     route: str
     context: List[str]
     sources: List[Dict]

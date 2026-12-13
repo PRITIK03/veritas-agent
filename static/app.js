@@ -1,6 +1,7 @@
 const API_BASE = "";
 const FRONTEND_TIMEOUT_MS = 300000;
-const DEMO_PREVIEW = new URLSearchParams(window.location.search).get("preview") === "1";
+const scope = document.getElementById("scope");
+const DEMO_PREVIEW = document.documentElement.hasAttribute("data-demo") || location.protocol === "file:" || new URLSearchParams(window.location.search).get("preview") === "1";
 let currentController = null;
 let lastRun = null;
 let trendCache = []; // last /analytics/trend payload, feeds the analytics chart
@@ -9,7 +10,7 @@ let authRequired = false;
 let evidenceScene = null;
 let demoQueryCount = 12;
 let demoSessionCount = 0;
-let demoGroundedCount = 10;
+const demoGroundedCount = 10;
 let demoTotalCost = 0.0036;
 let demoTotalLatency = 1180 * demoQueryCount;
 const demoRouteCounts = { rag: 7, web_search: 5 };
@@ -37,6 +38,8 @@ const DEMO_HISTORY = [
 const tabs = document.querySelectorAll(".tab");
 const panels = document.querySelectorAll(".tab-panel");
 
+document.querySelector(".brand").addEventListener("click", () => document.getElementById("tab-ask").click());
+
 /* ── Tab switching ── */
 tabs.forEach(btn => {
   btn.addEventListener("click", () => {
@@ -49,10 +52,8 @@ tabs.forEach(btn => {
     btn.classList.add("active");
     btn.setAttribute("aria-selected", "true");
     const tab = btn.dataset.tab;
-    const panel = document.querySelector(`.tab-panel[data-tab="${tab}"]`);
-    if (!panel) return;
-    panel.classList.add("active");
-    panel.setAttribute("aria-hidden", "false");
+    window.scrollTo({top: 0, behavior: "instant"});
+
     if (tab === "analytics") loadAnalytics();
     if (tab === "history") loadHistory();
   });
@@ -68,6 +69,7 @@ tabs.forEach(btn => {
 });
 
 async function requestJSON(path, options = {}) {
+  if (DEMO_PREVIEW) throw new Error("Live services are disabled in this preview.");
   const response = await fetch(`${API_BASE}${path}`, {
     credentials: "same-origin",
     ...options,
@@ -93,6 +95,7 @@ function lockWorkspace(message = "") {
   workspace.inert = true;
   workspace.setAttribute("aria-hidden", "true");
   document.getElementById("auth-screen").classList.remove("hidden");
+  document.getElementById("auth-screen").append(document.getElementById("scene-stage"));
   document.getElementById("session-lock").classList.add("hidden");
   const error = document.getElementById("auth-error");
   error.textContent = message;
@@ -102,29 +105,16 @@ function lockWorkspace(message = "") {
 
 function unlockWorkspace() {
   document.body.classList.remove("auth-locked");
+  document.querySelector(".work").before(document.getElementById("scene-stage"));
   document.getElementById("auth-screen").classList.add("hidden");
   const workspace = document.getElementById("workspace");
   workspace.inert = false;
   workspace.removeAttribute("aria-hidden");
   document.getElementById("session-lock").classList.toggle("hidden", !authRequired);
-  document.getElementById("query-input").focus({ preventScroll: true });
+  if (!DEMO_PREVIEW && authRequired) document.getElementById("query-input").focus({ preventScroll: true });
 }
 
 const authForm = document.getElementById("auth-form");
-authForm.addEventListener("keydown", event => {
-  if (event.key !== "Tab") return;
-  const focusable = Array.from(authForm.querySelectorAll("input:not([disabled]), button:not([disabled])"));
-  if (!focusable.length) return;
-  const first = focusable[0];
-  const last = focusable[focusable.length - 1];
-  if (event.shiftKey && document.activeElement === first) {
-    event.preventDefault();
-    last.focus();
-  } else if (!event.shiftKey && document.activeElement === last) {
-    event.preventDefault();
-    first.focus();
-  }
-});
 
 authForm.addEventListener("submit", async event => {
   event.preventDefault();
@@ -161,9 +151,10 @@ async function initializeWorkspace() {
     document.body.classList.add("preview-mode");
     document.getElementById("preview-mode-banner").classList.remove("hidden");
     unlockWorkspace();
-    const label = document.getElementById("kb-status-text");
-    label.textContent = "Sample workspace · synthetic preview";
-    document.getElementById("kb-indicator").classList.add("is-preview");
+    document.getElementById("intro-text").textContent = "Try a sample question to explore how Veritas traces answers back to their sources.";
+    document.querySelector(".privacy-note span").textContent = "This demo keeps your questions in memory until you reload the page.";
+    document.getElementById("how-body").textContent = "In the full workspace, Veritas checks each answer against retrieved passages and retries once if needed. This preview uses fictional examples. It does not contact a model, search provider or document index.";
+    loadKnowledgeStatus();
     updateEvidenceScene("idle", "preview", 0);
     return;
   }
@@ -226,7 +217,7 @@ initTheme();
 /* ── Query submission ── */
 document.getElementById("submit-btn").addEventListener("click", submitQuery);
 document.getElementById("query-input").addEventListener("keydown", e => {
-  if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); submitQuery(); }
+  if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); submitQuery(); }
 });
 
 /* ── Toast notifications ── */
@@ -250,7 +241,10 @@ function showToast(message, type = "info") {
 }
 
 function setLoading(on) {
-  document.getElementById("submit-btn").disabled = on;
+  scope.disabled = on;
+  const submit = document.getElementById("submit-btn");
+  submit.disabled = on;
+  submit.firstChild.textContent = on ? "Searching…" : "Ask ";
   document.getElementById("query-input").disabled = on;
   document.querySelectorAll(".example-chip").forEach(chip => { chip.disabled = on; });
   document.getElementById("loading").classList.toggle("hidden", !on);
@@ -274,26 +268,16 @@ function setStatusLine(text) {
 }
 
 function updateEvidenceScene(state, route = "", sourceCount = 0) {
-  const sceneState = document.getElementById("scene-state");
-  const sceneCount = document.getElementById("scene-count");
-  const sceneCaption = document.getElementById("scene-caption");
-  const count = Math.max(0, Number(sourceCount) || 0);
-  const routeLabel = route === "web_search" ? "Live web" : route === "rag" ? "Knowledge base" : "";
-  const labels = {
-    idle: [DEMO_PREVIEW ? "PREVIEW" : "STANDBY", "No sources yet", DEMO_PREVIEW ? "Sample data only · no live services" : "Ask to bring evidence into orbit."],
-    working: ["IN FLIGHT", "Following the signal", "Routing · retrieving · checking"],
-    verified: ["GROUNDED", `${count} ${count === 1 ? "source" : "sources"} in orbit`, `${routeLabel || "Evidence"} checked by the verifier.`],
-    "needs-review": ["NEEDS REVIEW", `${count} ${count === 1 ? "source" : "sources"} found`, "The evidence did not support a grounded answer."],
-  };
-  const [stateText, countText, caption] = labels[state] || labels.idle;
-  if (sceneState) sceneState.textContent = stateText;
-  if (sceneCount) sceneCount.textContent = countText;
-  if (sceneCaption) sceneCaption.textContent = caption;
+  const count = Number(sourceCount) || 0;
+  const verdict = DEMO_PREVIEW ? "Sample" : state === "verified" ? "Grounded" : "Needs review";
+  document.getElementById("scene-state").textContent = state === "idle" ? "Drag to rotate"
+    : state === "working" ? (DEMO_PREVIEW ? "Loading sample…" : "Searching…")
+    : route === "error" ? "Search interrupted" : `${verdict} · ${count} source${count === 1 ? "" : "s"}`;
   evidenceScene?.setState({ state, route, sourceCount: count });
 }
 
 function startStatusTheatre() {
-  setStatusLine("Waking the agent…");
+  setStatusLine(scope.value === "auto" ? "Choosing a source…" : "Searching the selected source…");
   updateEvidenceScene("working", "selecting", 0);
 }
 
@@ -321,8 +305,8 @@ async function submitQuery() {
     timedOut = true;
     controller.abort();
   }, FRONTEND_TIMEOUT_MS);
-  setLoading(true);
   hideAnswer();
+  setLoading(true);
   startStatusTheatre();
   try {
     let data;
@@ -334,7 +318,7 @@ async function submitQuery() {
       data = await requestJSON("/query", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ query }),
+        body: JSON.stringify({ query, scope: scope.value }),
         signal: controller.signal,
       });
     }
@@ -352,7 +336,9 @@ async function submitQuery() {
     }
     renderAnswer(data);
     animateFlow(data);
-    document.getElementById("answer-panel").scrollIntoView({ behavior: "smooth", block: "start" });
+    if (document.getElementById("panel-ask").classList.contains("active")) {
+      document.getElementById("answer-panel").scrollIntoView({ block: "start" });
+    }
   } catch (err) {
     if (currentController !== controller) return;
     if (err.name === "AbortError") {
@@ -373,11 +359,8 @@ async function submitQuery() {
 }
 
 function showRequestError(message, notify = true) {
-  const panel = document.getElementById("answer-panel");
-  const banner = document.getElementById("error-banner");
-  banner.textContent = message;
-  banner.classList.remove("hidden");
-  panel.classList.remove("hidden");
+  document.getElementById("query-error").textContent = message;
+  document.getElementById("query-error").classList.remove("hidden");
   updateEvidenceScene("needs-review", "error", 0);
   if (notify) showToast(message, "error");
 }
@@ -394,17 +377,21 @@ function hideAnswer() {
 }
 
 function createDemoResponse(query) {
-  const route = /web|online|public|internet/i.test(query) ? "web_search" : "rag";
+  const route = scope.value === "auto" ? (/web|online|public|internet/i.test(query) ? "web_search" : "rag") : scope.value;
+  const examples = [
+    [/remote|core hours/i, "In this sample handbook, remote teams share four hours of overlap, from 11 am to 3 pm in the team’s time zone. The rest of the workday is flexible.", "Team handbook", "Working hours"],
+    [/expense|reimburse/i, "The example policy gives you 30 days from the purchase date to file a claim. Attach an itemized receipt and select your project before submitting.", "Expense policy", "Receipt checklist"],
+    [/storage|paid plan/i, "The sample Plus plan includes 100 GB per workspace. The Pro plan includes 1 TB. Both plans share storage across all members.", "Plan comparison", "Storage limits"],
+  ];
+  const sample = examples.find(([pattern]) => pattern.test(query));
+  const sourceType = route === "web_search" ? "Sample web page" : "Sample document";
   return {
     previewOnly: true,
-    answer: `This is an illustrative response for “${query}”. In your local workspace, Veritas would retrieve real passages, draft an answer, then leave the final verdict to its source verifier.`,
+    answer: sample?.[1] || "This preview has examples about remote work, expenses and storage. Choose one of those questions to see its sample answer and sources.",
     route,
     grounded: false,
-    failure_reason: "Synthetic preview only. No private documents, live search, or model verification were used.",
-    sources: [
-      { title: "Illustrative policy excerpt · synthetic", file: "sample-policy.txt", chunk_id: 0 },
-      { title: "Illustrative handbook excerpt · synthetic", file: "sample-handbook.txt", chunk_id: 1 },
-    ],
+    failure_reason: "Illustrative data only. No live search or verification was run.",
+    sources: sample ? sample.slice(2).map(title => ({ title: sourceType + " · " + title })) : [],
     latency_ms: 680,
     input_tokens: 84,
     output_tokens: 43,
@@ -450,29 +437,33 @@ document.getElementById("how-toggle").addEventListener("click", () => {
 async function loadKnowledgeStatus() {
   const indicator = document.getElementById("kb-indicator");
   const label = document.getElementById("kb-status-text");
-  const dot = indicator.querySelector(".kb-dot");
+  const retry = document.getElementById("retry-status");
   if (DEMO_PREVIEW) {
-    label.textContent = "Sample workspace · synthetic preview";
+    label.textContent = "Preview with sample sources only";
     indicator.classList.add("is-preview");
     return;
   }
+  retry.disabled = true;
+  retry.textContent = "Checking…";
   try {
-    const status = await requestJSON("/api/status");
-    if (!status.index_ready) {
-      label.textContent = "Knowledge base unavailable · answers may rely on live web search";
-      indicator.classList.add("is-warning");
-      dot.classList.add("is-warning");
-      return;
-    }
+    const status = await requestJSON("/api/status", { cache: "no-store", signal: AbortSignal.timeout(10000) });
     const docs = Number(status.document_count) || 0;
-    const chunks = Number(status.chunk_count) || 0;
-    label.textContent = `${docs} ${docs === 1 ? "document" : "documents"} indexed · ${chunks} passages ready`;
-  } catch (_) {
-    label.textContent = "Knowledge base status unavailable";
+    label.textContent = status.index_ready
+      ? `${docs} ${docs === 1 ? "document" : "documents"} indexed · ${Number(status.chunk_count) || 0} passages ready`
+      : "Knowledge base unavailable. Select Web to search online.";
+    indicator.classList.toggle("is-warning", !status.index_ready);
+  } catch {
+    label.textContent = "Couldn’t check the knowledge base. Try again.";
     indicator.classList.add("is-warning");
-    dot.classList.add("is-warning");
+  } finally {
+    retry.classList.toggle("hidden", !indicator.classList.contains("is-warning"));
+    retry.disabled = false;
+    retry.textContent = "Retry";
   }
 }
+
+document.getElementById("retry-status").addEventListener("click", loadKnowledgeStatus);
+scope.addEventListener("change", () => evidenceScene?.setScope(scope.value));
 
 /* ── Copy full run as Markdown ── */
 document.getElementById("copy-run").addEventListener("click", () => {
@@ -520,10 +511,13 @@ function animateFlow(data) {
   const retryCount = data.retry_count ?? 0;
   const hasRetry = retryCount > 0;
   const specialist = document.querySelector(".flow-node[data-node='specialist']");
-  specialist.dataset.label = route === "web_search" ? "Web search" : "RAG search";
+  const source = route === "web_search" ? "Web search" : "Documents";
+  specialist.dataset.label = source;
+  document.querySelector('[data-node="router"]').dataset.label = scope.value === "auto" ? "Auto" : "Your choice";
+  document.getElementById("flow-title").textContent = data.previewOnly ? "Sample search" : "Search details";
 
-  document.getElementById("flow-route").textContent = `Route: ${route}`;
-  document.getElementById("flow-retry").textContent = `Retry: ${retryCount}`;
+  document.getElementById("flow-route").textContent = `Source: ${source}`;
+  document.getElementById("flow-retry").textContent = `Retries: ${retryCount}`;
 
   const delay = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 420;
 
@@ -575,11 +569,22 @@ function animateFlow(data) {
     }, 5 * delay);
     activateNode("answer", 6, 3, "grounding");
   } else {
-    activateNode("answer", 3);
+    activateNode("answer", 3, 3);
   }
-  if (!data.grounded) {
-    scheduleFlow(() => document.querySelector(".flow-node[data-node='answer']")?.classList.add("failed"), (hasRetry ? 7 : 4) * delay);
-  }
+  scheduleFlow(() => {
+    flowPanel.querySelectorAll(".flow-node.active").forEach(node => {
+      node.classList.remove("active");
+      node.classList.add("done");
+    });
+    if (!data.grounded) {
+      for (const name of ["grounding", "answer"]) {
+        const node = flowPanel.querySelector(`[data-node="${name}"]`);
+        node.classList.remove("done");
+        node.classList.add("failed");
+      }
+    }
+    stopStatusTheatre();
+  }, (hasRetry ? 7 : 4) * delay);
 }
 
 /* ── Answer rendering ── */
@@ -608,7 +613,7 @@ function renderAnswer(d) {
   note.classList.toggle("hidden", !d.failure_reason);
   note.classList.toggle("unverified-note", Boolean(d.failure_reason));
 
-  document.getElementById("route-label").textContent = d.route || "—";
+  document.getElementById("route-label").textContent = d.route === "web_search" ? "Web" : "Documents";
   document.getElementById("answer-text").textContent = d.answer || "";
 
   const copyAnswer = document.getElementById("copy-answer");
@@ -676,12 +681,11 @@ function safeSourceURL(value) {
 async function copyToClipboard(text, btn) {
   try {
     await navigator.clipboard.writeText(text);
-    const old = btn.textContent;
+    const old = [...btn.childNodes];
     btn.textContent = "Copied!";
-    setTimeout(() => btn.textContent = old, 1500);
+    setTimeout(() => btn.replaceChildren(...old), 1500);
   } catch (e) {
-    btn.textContent = "Copy failed";
-    setTimeout(() => btn.textContent = "Copy", 1500);
+    showToast("Could not copy. Select the text to copy it manually.", "warning");
   }
 }
 
@@ -738,7 +742,7 @@ function renderHistory(rows) {
     query.textContent = entry.query || "(empty question)";
     const route = document.createElement("div");
     route.className = "history-route";
-    route.textContent = entry.route || "—";
+    route.textContent = entry.route === "web_search" ? "Web" : "Documents";
     const cost = document.createElement("div");
     cost.className = "history-cost";
     cost.textContent = `$${(Number(entry.estimated_cost_usd) || 0).toFixed(6)}`;
@@ -811,7 +815,7 @@ async function loadAnalytics() {
     animateValue("a-session", data.queries_this_session ?? 0, 0, 800, v => Math.round(v));
     animateValue("a-latency", data.avg_latency_ms ?? 0, 0, 800, v => Math.round(v) + "ms");
     animateValue("a-cost", data.avg_estimated_cost_usd ?? 0, 0, 800, v => "$" + v.toFixed(4));
-    animateValue("a-total-cost", data.total_estimated_cost_usd ?? 0, 0, 800, v => "$" + v.toFixed(4));
+    animateValue("a-total-cost", data.total_estimated_cost_usd ?? 0, 0, 800, v => "$" + v.toFixed(5));
 
     const rate = Math.max(0, Math.min(100, Number(data.grounding_success_rate_pct) || 0));
     document.getElementById("a-rate-pct").textContent = rate.toFixed(0) + "%";
@@ -905,7 +909,7 @@ function renderTrendChart(data) {
     y: top + plotHeight - (cost / maxCost) * plotHeight,
     cost,
   }));
-  const accent = cssVar("--accent") || "#1F6B4A";
+  const accent = cssVar("--ok") || "#1F6B4A";
   const brass = cssVar("--brass") || "#8A5A1D";
   const border = cssVar("--border") || "#E3E0D4";
   const muted = cssVar("--text-muted") || "#837E6E";
@@ -961,360 +965,10 @@ if ("ResizeObserver" in window) {
   }).observe(trendChart);
 }
 
-/* ── Evidence Orbit: small, native WebGL scene with a safe CSS fallback ── */
-function createEvidenceScene() {
-  const canvas = document.getElementById("evidence-world");
-  const stage = document.getElementById("scene-stage");
-  const gl = canvas.getContext("webgl", { alpha: true, antialias: true, depth: true, powerPreference: "low-power" });
-  if (!gl) {
-    stage.classList.add("scene-fallback");
-    return null;
-  }
 
-  const vertexSource = `
-    attribute vec3 aPosition;
-    attribute vec3 aNormal;
-    uniform mat4 uProjection;
-    uniform mat4 uView;
-    uniform mat4 uModel;
-    varying vec3 vNormal;
-    varying vec3 vPosition;
-    void main() {
-      vec4 viewPosition = uView * uModel * vec4(aPosition, 1.0);
-      vPosition = viewPosition.xyz;
-      vNormal = normalize(mat3(uView * uModel) * aNormal);
-      gl_Position = uProjection * viewPosition;
-    }
-  `;
-  const fragmentSource = `
-    precision mediump float;
-    varying vec3 vNormal;
-    varying vec3 vPosition;
-    uniform vec3 uColor;
-    uniform float uGlow;
-    uniform float uGrid;
-    uniform float uOpacity;
-    void main() {
-      vec3 n = normalize(vNormal);
-      vec3 lightDir = normalize(vec3(-0.55, 0.82, 0.92));
-      vec3 viewDir = normalize(-vPosition);
-      float diffuse = max(dot(n, lightDir), 0.0);
-      float fresnel = pow(1.0 - max(dot(n, viewDir), 0.0), 2.15);
-      float specular = pow(max(dot(reflect(-lightDir, n), viewDir), 0.0), 34.0);
-      float longitude = abs(sin(atan(n.z, n.x) * 9.0));
-      float latitude = abs(sin(acos(clamp(n.y, -1.0, 1.0)) * 13.0));
-      float gridLine = 1.0 - smoothstep(0.012, 0.06, min(longitude, latitude));
-      vec3 ink = uColor * (0.20 + diffuse * 0.72);
-      ink += uColor * fresnel * 0.78;
-      ink += vec3(0.72, 0.93, 1.0) * specular * 0.65;
-      ink += uColor * gridLine * uGrid * 0.42;
-      gl_FragColor = vec4(ink * uGlow, uOpacity);
-    }
-  `;
-
-  function compileShader(type, source) {
-    const shader = gl.createShader(type);
-    gl.shaderSource(shader, source);
-    gl.compileShader(shader);
-    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
-      gl.deleteShader(shader);
-      throw new Error("WebGL shader compilation failed.");
-    }
-    return shader;
-  }
-
-  let program;
-  try {
-    const vertexShader = compileShader(gl.VERTEX_SHADER, vertexSource);
-    const fragmentShader = compileShader(gl.FRAGMENT_SHADER, fragmentSource);
-    program = gl.createProgram();
-    gl.attachShader(program, vertexShader);
-    gl.attachShader(program, fragmentShader);
-    gl.linkProgram(program);
-    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error("WebGL program link failed.");
-  } catch (_) {
-    stage.classList.add("scene-fallback");
-    return null;
-  }
-
-  function sphereGeometry(latitudeBands = 24, longitudeBands = 36) {
-    const positions = [];
-    const normals = [];
-    const indices = [];
-    for (let lat = 0; lat <= latitudeBands; lat += 1) {
-      const theta = lat * Math.PI / latitudeBands;
-      const sinTheta = Math.sin(theta);
-      const cosTheta = Math.cos(theta);
-      for (let lon = 0; lon <= longitudeBands; lon += 1) {
-        const phi = lon * 2 * Math.PI / longitudeBands;
-        const x = Math.cos(phi) * sinTheta;
-        const y = cosTheta;
-        const z = Math.sin(phi) * sinTheta;
-        positions.push(x, y, z);
-        normals.push(x, y, z);
-      }
-    }
-    for (let lat = 0; lat < latitudeBands; lat += 1) {
-      for (let lon = 0; lon < longitudeBands; lon += 1) {
-        const first = lat * (longitudeBands + 1) + lon;
-        const second = first + longitudeBands + 1;
-        indices.push(first, second, first + 1, second, second + 1, first + 1);
-      }
-    }
-    return { positions, normals, indices };
-  }
-
-  function torusGeometry(majorSegments = 56, minorSegments = 10) {
-    const positions = [];
-    const normals = [];
-    const indices = [];
-    const radius = 0.92;
-    const tube = 0.012;
-    for (let major = 0; major <= majorSegments; major += 1) {
-      const u = major * 2 * Math.PI / majorSegments;
-      for (let minor = 0; minor <= minorSegments; minor += 1) {
-        const v = minor * 2 * Math.PI / minorSegments;
-        const nx = Math.cos(u) * Math.cos(v);
-        const ny = Math.sin(u) * Math.cos(v);
-        const nz = Math.sin(v);
-        positions.push((radius + tube * Math.cos(v)) * Math.cos(u), (radius + tube * Math.cos(v)) * Math.sin(u), tube * Math.sin(v));
-        normals.push(nx, ny, nz);
-      }
-    }
-    for (let major = 0; major < majorSegments; major += 1) {
-      for (let minor = 0; minor < minorSegments; minor += 1) {
-        const a = major * (minorSegments + 1) + minor;
-        const b = a + minorSegments + 1;
-        indices.push(a, b, a + 1, b, b + 1, a + 1);
-      }
-    }
-    return { positions, normals, indices };
-  }
-
-  function uploadGeometry(geometry) {
-    const positionBuffer = gl.createBuffer();
-    gl.bindBuffer(gl.ARRAY_BUFFER, positionBuffer);
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(geometry.positions), gl.STATIC_DRAW);
-    const normalBuffer = gl.createBuffer();
-    gl.bindBuffer(gl.ARRAY_BUFFER, normalBuffer);
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(geometry.normals), gl.STATIC_DRAW);
-    const indexBuffer = gl.createBuffer();
-    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, indexBuffer);
-    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(geometry.indices), gl.STATIC_DRAW);
-    return { positionBuffer, normalBuffer, indexBuffer, indexCount: geometry.indices.length };
-  }
-
-  function identity() {
-    return new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
-  }
-  function multiply(a, b) {
-    const out = new Float32Array(16);
-    for (let col = 0; col < 4; col += 1) {
-      for (let row = 0; row < 4; row += 1) {
-        out[col * 4 + row] = a[row] * b[col * 4] + a[4 + row] * b[col * 4 + 1] + a[8 + row] * b[col * 4 + 2] + a[12 + row] * b[col * 4 + 3];
-      }
-    }
-    return out;
-  }
-  function translation(x, y, z) {
-    const out = identity();
-    out[12] = x; out[13] = y; out[14] = z;
-    return out;
-  }
-  function scaling(x, y = x, z = x) {
-    const out = identity();
-    out[0] = x; out[5] = y; out[10] = z;
-    return out;
-  }
-  function rotationX(angle) {
-    const out = identity(); const c = Math.cos(angle); const s = Math.sin(angle);
-    out[5] = c; out[6] = s; out[9] = -s; out[10] = c;
-    return out;
-  }
-  function rotationY(angle) {
-    const out = identity(); const c = Math.cos(angle); const s = Math.sin(angle);
-    out[0] = c; out[2] = -s; out[8] = s; out[10] = c;
-    return out;
-  }
-  function rotationZ(angle) {
-    const out = identity(); const c = Math.cos(angle); const s = Math.sin(angle);
-    out[0] = c; out[1] = s; out[4] = -s; out[5] = c;
-    return out;
-  }
-  function perspective(fov, aspect, near, far) {
-    const f = 1 / Math.tan(fov / 2);
-    const nf = 1 / (near - far);
-    return new Float32Array([
-      f / aspect, 0, 0, 0,
-      0, f, 0, 0,
-      0, 0, (far + near) * nf, -1,
-      0, 0, 2 * far * near * nf, 0,
-    ]);
-  }
-  function transformPoint(matrix, point) {
-    return [
-      matrix[0] * point[0] + matrix[4] * point[1] + matrix[8] * point[2] + matrix[12],
-      matrix[1] * point[0] + matrix[5] * point[1] + matrix[9] * point[2] + matrix[13],
-      matrix[2] * point[0] + matrix[6] * point[1] + matrix[10] * point[2] + matrix[14],
-    ];
-  }
-  function hexColor(value) {
-    const hex = value.replace("#", "");
-    return [0, 2, 4].map(offset => parseInt(hex.slice(offset, offset + 2), 16) / 255);
-  }
-
-  const sphere = uploadGeometry(sphereGeometry());
-  const torus = uploadGeometry(torusGeometry());
-  const attributes = {
-    position: gl.getAttribLocation(program, "aPosition"),
-    normal: gl.getAttribLocation(program, "aNormal"),
-  };
-  const uniforms = {
-    projection: gl.getUniformLocation(program, "uProjection"),
-    view: gl.getUniformLocation(program, "uView"),
-    model: gl.getUniformLocation(program, "uModel"),
-    color: gl.getUniformLocation(program, "uColor"),
-    glow: gl.getUniformLocation(program, "uGlow"),
-    grid: gl.getUniformLocation(program, "uGrid"),
-    opacity: gl.getUniformLocation(program, "uOpacity"),
-  };
-  const view = translation(0, 0, -3.15);
-  const ringAngles = [
-    multiply(rotationZ(0.1), rotationX(1.05)),
-    multiply(rotationZ(0.38), rotationY(1.05)),
-    multiply(rotationZ(-0.52), multiply(rotationY(0.7), rotationX(1.25))),
-  ];
-  const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
-  const stateColors = {
-    idle: ["#77F5D2", "#8A79FF", "#FFC16D"],
-    working: ["#7CF4FF", "#8A79FF", "#7CF4FF"],
-    verified: ["#78FFD7", "#5FE0C4", "#88C7FF"],
-    "needs-review": ["#FFBD73", "#FF7997", "#B490FF"],
-  };
-  const state = { mode: "idle", route: "", sourceCount: 0, pointerX: 0, pointerY: 0, visible: true, frame: 0, lastFrame: 0, startTime: performance.now() };
-
-  function resize() {
-    const bounds = stage.getBoundingClientRect();
-    const pixelRatio = Math.min(window.devicePixelRatio || 1, window.innerWidth < 600 ? 1.15 : 1.35);
-    const width = Math.max(1, Math.round(bounds.width * pixelRatio));
-    const height = Math.max(1, Math.round(bounds.height * pixelRatio));
-    if (canvas.width !== width || canvas.height !== height) {
-      canvas.width = width;
-      canvas.height = height;
-      gl.viewport(0, 0, width, height);
-      draw(performance.now());
-    }
-  }
-
-  function drawMesh(mesh, model, color, glow = 1, grid = 0, opacity = 1) {
-    gl.bindBuffer(gl.ARRAY_BUFFER, mesh.positionBuffer);
-    gl.enableVertexAttribArray(attributes.position);
-    gl.vertexAttribPointer(attributes.position, 3, gl.FLOAT, false, 0, 0);
-    gl.bindBuffer(gl.ARRAY_BUFFER, mesh.normalBuffer);
-    gl.enableVertexAttribArray(attributes.normal);
-    gl.vertexAttribPointer(attributes.normal, 3, gl.FLOAT, false, 0, 0);
-    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, mesh.indexBuffer);
-    gl.uniformMatrix4fv(uniforms.model, false, model);
-    gl.uniform3fv(uniforms.color, hexColor(color));
-    gl.uniform1f(uniforms.glow, glow);
-    gl.uniform1f(uniforms.grid, grid);
-    gl.uniform1f(uniforms.opacity, opacity);
-    gl.drawElements(gl.TRIANGLES, mesh.indexCount, gl.UNSIGNED_SHORT, 0);
-  }
-
-  function draw(now) {
-    if (!canvas.width || !canvas.height) return;
-    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    gl.useProgram(program);
-    gl.enable(gl.DEPTH_TEST);
-    gl.enable(gl.BLEND);
-    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-    gl.uniformMatrix4fv(uniforms.projection, false, perspective(Math.PI / 3.15, canvas.width / canvas.height, 0.1, 40));
-    gl.uniformMatrix4fv(uniforms.view, false, view);
-
-    const motion = reduceMotion.matches ? 0 : (now - state.startTime) / 1000;
-    const base = multiply(rotationY(motion * 0.13 + state.pointerX * 0.22), rotationX(state.pointerY * 0.16));
-    const colors = stateColors[state.mode] || stateColors.idle;
-    const ringColors = state.route === "web_search" ? ["#FFC16D", colors[1], colors[0]] : colors;
-    ringAngles.forEach((angle, index) => {
-      drawMesh(torus, multiply(base, angle), ringColors[index], state.mode === "working" ? 1.45 : 1.05, 0, 0.82);
-    });
-    const sphereRotation = multiply(base, rotationY(motion * 0.23));
-    drawMesh(sphere, multiply(sphereRotation, scaling(0.64)), state.mode === "working" ? "#537CFF" : "#4F68CC", 1.12, 1, 0.93);
-    drawMesh(sphere, multiply(multiply(sphereRotation, translation(0, 0, 0.64)), scaling(0.12)), colors[0], 1.55, 0, 0.95);
-
-    const displayCount = state.sourceCount > 0 ? Math.min(state.sourceCount, 8) : state.mode === "idle" ? 4 : 0;
-    for (let index = 0; index < displayCount; index += 1) {
-      const angle = motion * (state.mode === "working" ? 0.65 : 0.25) + index * Math.PI * 2 / displayCount;
-      const orbitIndex = index % ringAngles.length;
-      const local = [Math.cos(angle) * 0.92, Math.sin(angle) * 0.92, 0];
-      const orbitPosition = transformPoint(multiply(base, ringAngles[orbitIndex]), local);
-      const nodeSize = index === 0 ? 0.053 : 0.034;
-      const nodeModel = multiply(translation(...orbitPosition), scaling(nodeSize));
-      const nodeColor = state.mode === "needs-review" && index === 0 ? "#FF8199" : colors[index % colors.length];
-      drawMesh(sphere, nodeModel, nodeColor, 1.65, 0, 0.98);
-    }
-  }
-
-  function animate(now) {
-    if (document.hidden || !state.visible) {
-      state.frame = 0;
-      return;
-    }
-    if (reduceMotion.matches) {
-      draw(now);
-      state.frame = 0;
-      return;
-    }
-    if (now - state.lastFrame >= 1000 / 30) {
-      draw(now);
-      state.lastFrame = now;
-    }
-    state.frame = requestAnimationFrame(animate);
-  }
-  function start() {
-    if (!state.frame && !reduceMotion.matches && !document.hidden && state.visible) state.frame = requestAnimationFrame(animate);
-    else if (reduceMotion.matches) draw(performance.now());
-  }
-
-  stage.addEventListener("pointermove", event => {
-    if (reduceMotion.matches) return;
-    const bounds = stage.getBoundingClientRect();
-    state.pointerX = Math.max(-1, Math.min(1, ((event.clientX - bounds.left) / bounds.width) * 2 - 1));
-    state.pointerY = Math.max(-1, Math.min(1, ((event.clientY - bounds.top) / bounds.height) * 2 - 1));
-  }, { passive: true });
-  stage.addEventListener("pointerleave", () => { state.pointerX = 0; state.pointerY = 0; }, { passive: true });
-  document.addEventListener("visibilitychange", start);
-  reduceMotion.addEventListener?.("change", start);
-  if ("ResizeObserver" in window) new ResizeObserver(resize).observe(stage);
-  else window.addEventListener("resize", resize, { passive: true });
-  if ("IntersectionObserver" in window) {
-    new IntersectionObserver(entries => {
-      state.visible = Boolean(entries[0]?.isIntersecting);
-      if (state.visible) start(); else if (state.frame) cancelAnimationFrame(state.frame);
-      if (!state.visible) state.frame = 0;
-    }, { threshold: 0.05 }).observe(stage);
-  }
-  canvas.addEventListener("webglcontextlost", event => {
-    event.preventDefault();
-    if (state.frame) cancelAnimationFrame(state.frame);
-    state.frame = 0;
-    stage.classList.add("scene-fallback");
-  });
-  stage.classList.add("scene-live");
-  resize();
-  start();
-
-  return {
-    setState(next) {
-      state.mode = next.state === "verified" ? "verified" : next.state === "needs-review" ? "needs-review" : next.state === "working" ? "working" : "idle";
-      state.route = next.route || "";
-      state.sourceCount = Math.max(0, Number(next.sourceCount) || 0);
-      if (reduceMotion.matches) draw(performance.now());
-    },
-  };
-}
-
-evidenceScene = createEvidenceScene();
-updateEvidenceScene("idle", DEMO_PREVIEW ? "preview" : "", 0);
 initializeWorkspace();
+try {
+  evidenceScene = createEvidenceScene();
+} catch {
+  document.getElementById("scene-stage").classList.add("unavailable");
+}

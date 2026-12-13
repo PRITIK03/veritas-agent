@@ -14,6 +14,10 @@ Query: {query}
 """
 
 def route_node(state: GraphState) -> GraphState:
+    if state.get("scope") in {"rag", "web_search"}:
+        state["route"] = state["scope"]
+        return state
+
     prompt = ROUTER_PROMPT.format(query=state["query"])
     try:
         decision = cached_llm_invoke(prompt).lower()
@@ -23,7 +27,7 @@ def route_node(state: GraphState) -> GraphState:
         state["input_tokens"] = state.get("input_tokens", 0) + count_tokens(prompt)
         return state
 
-    state["route"] = "web_search" if "web_search" in decision else "rag"
+    state["route"] = "web_search" if decision.strip() == "web_search" else "rag"
     state["input_tokens"] = state.get("input_tokens", 0) + count_tokens(prompt)
     state["output_tokens"] = state.get("output_tokens", 0) + count_tokens(decision)
     return state

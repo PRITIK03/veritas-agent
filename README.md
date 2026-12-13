@@ -120,10 +120,12 @@ The service caps concurrent model work, bounds provider network calls, uses a no
 Example request:
 
 ```json
-{ "query": "What are the storage limits on the paid pricing tiers?" }
+{ "query": "What are the storage limits on the paid pricing tiers?", "scope": "rag" }
 ```
 
-`POST /query` returns the answer, route, verification verdict and reason, sources, latency, approximate token counts, estimated cost and retry count. Retrieved document text is kept server-side and is not included in the API response.
+The optional `scope` defaults to `auto`. Choose `rag` to retrieve from documents or `web_search` to send the question to the search provider. Both choices skip automatic routing and keep retries on the selected source. Answer generation and verification still use the configured model provider.
+
+`POST /query` returns the answer, route, verification verdict and reason, sources, latency, approximate token counts, estimated cost and retry count. Retrieved passages are passed to the model and omitted from the API response.
 
 ## Cost and cache notes
 
