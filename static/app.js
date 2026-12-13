@@ -3,6 +3,7 @@ const API_KEY = "local-dev-key-change-me";
 const FRONTEND_TIMEOUT_MS = 25000;
 let currentController = null;
 let lastRun = null;
+let trendCache = []; // last /analytics/trend payload, feeds the micro-charts
 
 const tabs = document.querySelectorAll(".tab");
 const panels = document.querySelectorAll(".tab-panel");
@@ -40,6 +41,11 @@ document.getElementById("theme-toggle").addEventListener("click", () => {
     html.setAttribute("data-theme", "dark");
     localStorage.setItem("veritas-theme", "dark");
   }
+  // Charts read CSS tokens at render time — re-render so they match the theme.
+  if (trendChart) {
+    renderTrendChart(trendCache);
+    renderMicroCharts(trendCache);
+  }
 });
 
 initTheme();
@@ -73,6 +79,29 @@ function showToast(message, type = "info") {
 function setLoading(on) {
   document.getElementById("submit-btn").disabled = on;
   document.getElementById("skeleton").classList.toggle("hidden", !on);
+  if (!on) stopStatusTheatre();
+}
+
+/* ── Loading theatre: status line mirrors the live pipeline trace ── */
+const STATUS_FLOW = {
+  router:    { start: "Routing your question…",              done: "Route chosen" },
+  specialist:{ start: "Retrieving sources…",                done: "Draft ready" },
+  grounding: { start: "Fact-checking the draft…",           done: "Verification complete" },
+  answer:    { start: "Composing the answer…",              done: "Done" },
+  retry:     { start: "Grounding failed — broadening search…", done: "Retry finished" },
+};
+
+function setStatusLine(text) {
+  const el = document.getElementById("loading-status");
+  if (el) el.textContent = text;
+}
+
+function startStatusTheatre() {
+  setStatusLine("Waking the agent…");
+}
+
+function stopStatusTheatre() {
+  setStatusLine("");
 }
 
 async function submitQuery() {
@@ -85,6 +114,7 @@ async function submitQuery() {
   const timeoutId = setTimeout(() => currentController.abort(), FRONTEND_TIMEOUT_MS);
   setLoading(true);
   hideAnswer();
+  startStatusTheatre();
   try {
     const resp = await fetch(`${API_BASE}/query`, {
       method: "POST",
@@ -185,7 +215,12 @@ function animateFlow(data) {
   document.getElementById("flow-route").textContent = `Route: ${route}`;
   document.getElementById("flow-retry").textContent = `Retry: ${retryCount}`;
 
-  const delay = 350;
+  const delay = 500; // four beats ≈ 2s — reads as deliberate, not lazy
+
+  function setStatusFor(name, phase) {
+    const entry = STATUS_FLOW[name];
+    if (entry) setStatusLine(phase === "done" ? entry.done : entry.start);
+  }
 
   function activateNode(name, index) {
     setTimeout(() => {
@@ -193,6 +228,16 @@ function animateFlow(data) {
       if (node) node.classList.add("active");
       const edges = document.querySelectorAll(".flow-edge");
       if (index > 0 && edges[index - 1]) edges[index - 1].classList.add("active");
+      setStatusFor(name, "start");
+      // Previous step has finished — mark it done (green) so the trace reads
+      // as a moving frontier, not just a spreading highlight.
+      if (index > 0) {
+        const seq = ["router", "specialist", "grounding", "answer"];
+        const prevName = seq[index - 1];
+        const prev = document.querySelector(`.flow-node[data-node="${prevName}"]`);
+        if (prev) { prev.classList.remove("active"); prev.classList.add("done"); }
+        setStatusFor(prevName, "done");
+      }
     }, index * delay);
   }
 
@@ -216,6 +261,7 @@ function animateFlow(data) {
 
 /* ── Answer rendering ── */
 function renderAnswer(d) {
+  stopStatusTheatre();
   const panel = document.getElementById("answer-panel");
   panel.classList.remove("hidden");
   panel.style.animation = "none";
@@ -303,7 +349,7 @@ async function loadHistory() {
   } catch (err) {
     loading.classList.add("hidden");
     empty.classList.remove("hidden");
-    empty.textContent = err.message || "Failed to load history.";
+    empty.querySelector(".empty-msg").textContent = err.message || "Failed to load history.";
     showToast(err.message || "Failed to load history.", "warning");
   }
 }
@@ -332,7 +378,9 @@ function renderHistory(rows) {
     `;
   }).join("");
 
-  container.querySelectorAll(".history-row").forEach(row => {
+  container.querySelectorAll(".history-row").forEach((row, i) => {
+    row.style.animationDelay = `${Math.min(i * 45, 360)}ms`;
+    row.classList.add("row-in");
     row.addEventListener("click", () => row.classList.toggle("expanded"));
   });
 }
@@ -367,7 +415,11 @@ async function loadAnalytics() {
 
     const rate = data.grounding_success_rate_pct ?? 0;
     document.getElementById("a-rate-pct").textContent = rate.toFixed(0) + "%";
-    document.getElementById("a-progress-bar").style.width = rate + "%";
+    const gauge = document.getElementById("a-rate-gauge");
+    if (gauge) {
+      const CIRC = 2 * Math.PI * 52; // matches r=52 in the SVG
+      gauge.style.strokeDashoffset = String(CIRC * (1 - Math.min(rate, 100) / 100));
+    }
 
     const total = (data.route_counts?.rag || 0) + (data.route_counts?.web_search || 0) || 1;
     const ragPct = ((data.route_counts?.rag || 0) / total) * 100;
@@ -381,7 +433,7 @@ async function loadAnalytics() {
   } catch (err) {
     loading.classList.add("hidden");
     empty.classList.remove("hidden");
-    empty.textContent = err.message || "Failed to load analytics.";
+    empty.querySelector(".empty-msg").textContent = err.message || "Failed to load analytics.";
     showToast(err.message || "Failed to load analytics.", "warning");
   }
 }
@@ -407,25 +459,101 @@ async function loadTrendChart() {
       headers: { "X-API-Key": API_KEY },
     });
     const data = await resp.json();
-    renderTrendChart(data);
+    trendCache = Array.isArray(data) ? data : [];
+    renderTrendChart(trendCache);
+    renderMicroCharts(trendCache);
   } catch (err) {
     console.error("Failed to load trend", err);
   }
+}
+
+function renderMicroCharts(data) {
+  const rows = gatherTrendData();
+  renderCostSparks(rows);
+  renderGroundingStrip(rows);
+}
+
+/* ── Micro-charts: pure-SVG sparks under the metric cards ── */
+function gatherTrendData() {
+  // The API returns newest-first; the chart already reverses once. Dedupe by
+  // timestamp (the endpoint can emit doubles across query retries) and keep
+  // the last 30 runs in chronological order.
+  const seen = new Set();
+  const rows = (trendCache || []).filter(d => {
+    const key = d.created_at ?? JSON.stringify(d);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+  return rows.slice(-30);
+}
+
+function cssVar(name) {
+  return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+}
+
+function renderCostSparks(data) {
+  const costs = data.map(d => Number(d.estimated_cost_usd) || 0);
+  const max = Math.max(...costs, 1e-9);
+  const W = 120, H = 30, n = Math.max(costs.length, 2);
+
+  const pts = costs.map((c, i) => `${(i / (n - 1)) * W},${H - 3 - (c / max) * (H - 8)}`);
+  const line = pts.join(" ");
+  const area = `0,${H} ${line} ${W},${H}`;
+  const accent = cssVar("--accent") || "#1F6B4A";
+
+  const svg = `
+    <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">
+      <polygon points="${area}" fill="${accent}" opacity="0.10"/>
+      <polyline points="${line}" fill="none" stroke="${accent}" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/>
+      <circle cx="${W}" cy="${H - 3 - (costs[costs.length - 1] / max) * (H - 8)}" r="2.4" fill="${accent}"/>
+    </svg>`;
+  document.getElementById("spark-cost").innerHTML = svg;
+
+  let run = 0;
+  const cum = costs.map(c => (run += c));
+  const cMax = Math.max(...cum, 1e-9);
+  const cPts = cum.map((c, i) => `${(i / (n - 1)) * W},${H - 3 - (c / cMax) * (H - 8)}`);
+  const cyan = cssVar("--river") || "#35607A";
+  const cSvg = `
+    <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">
+      <polygon points="0,${H} ${cPts.join(" ")} ${W},${H}" fill="${cyan}" opacity="0.10"/>
+      <polyline points="${cPts.join(" ")}" fill="none" stroke="${cyan}" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/>
+    </svg>`;
+  document.getElementById("spark-cum").innerHTML = cSvg;
+}
+
+function renderGroundingStrip(data) {
+  const strip = document.getElementById("a-ground-strip");
+  if (!strip) return;
+  strip.setAttribute("role", "img");
+  strip.setAttribute("aria-label", "Grounding outcome of the last runs, oldest to newest");
+  strip.innerHTML = data.map(d =>
+    `<span class="spark-dot${d.grounded ? "" : " miss"}" title="$${Number(d.estimated_cost_usd).toFixed(6)} · ${d.grounded ? "Grounded" : "Not grounded"}"></span>`
+  ).join("");
 }
 
 function renderTrendChart(data) {
   const ctx = document.getElementById("trend-chart").getContext("2d");
   const labels = data.map((_, i) => `#${i + 1}`);
   const costs = data.map(d => d.estimated_cost_usd);
-  const pointColors = data.map(d => d.grounded ? "#0F766E" : "#C2410C");
+
+  // Color tokens from the design system, resolved live so the chart
+  // re-renders correctly in whichever theme is active.
+  const accent = cssVar("--accent") || "#1F6B4A";
+  const amber = cssVar("--brass") || "#8A5A1D";
+
+  // Distinguish grounded vs not grounded by SHAPE as well as hue:
+  // circles = grounded, rotated squares (pointStyle) = not grounded.
+  const pointColors = data.map(d => d.grounded ? accent : amber);
+  const pointStyles = data.map(d => d.grounded ? "circle" : "rectRot");
 
   if (trendChart) {
     trendChart.destroy();
   }
 
-  const isDark = document.documentElement.getAttribute("data-theme") === "dark";
-  const gridColor = isDark ? "#333333" : "#E7E5E4";
-  const textColor = isDark ? "#A0A0A0" : "#78716C";
+  const gridColor = cssVar("--border") || "#E3E0D4";
+  const textColor = cssVar("--text-muted") || "#837E6E";
 
   trendChart = new Chart(ctx, {
     type: "line",
@@ -434,12 +562,13 @@ function renderTrendChart(data) {
       datasets: [{
         label: "Cost per query ($)",
         data: costs,
-        borderColor: "#0F766E",
-        backgroundColor: "rgba(15, 118, 110, 0.08)",
+        borderColor: accent,
+        backgroundColor: cssVar("--accent-soft") || "rgba(31, 107, 74, 0.10)",
         pointBackgroundColor: pointColors,
         pointBorderColor: pointColors,
         pointRadius: 5,
         pointHoverRadius: 7,
+        pointStyle: pointStyles,
         tension: 0.3,
         fill: true,
       }],
@@ -451,21 +580,28 @@ function renderTrendChart(data) {
         legend: { display: false },
         tooltip: {
           callbacks: {
-            label: ctx => `$${ctx.parsed.y.toFixed(6)} · ${data[ctx.dataIndex].grounded ? "Grounded" : "Not grounded"}`,
+            label: ctx => {
+              const run = data[ctx.dataIndex] || {};
+              const verdict = run.grounded ? "Grounded" : "Not grounded";
+              const cost = typeof ctx.parsed.y === "number" ? "$" + ctx.parsed.y.toFixed(6) : "—";
+              return `${cost} · ${verdict}`;
+            },
           },
         },
       },
       scales: {
         x: {
-          grid: { color: gridColor, drawBorder: false },
-          ticks: { color: textColor, font: { size: 10, family: "'JetBrains Mono', monospace" } },
+          grid: { color: gridColor, drawTicks: false },
+          border: { display: false },
+          ticks: { color: textColor, font: { size: 10, family: "'IBM Plex Mono', monospace" } },
         },
         y: {
-          grid: { color: gridColor, drawBorder: false },
+          grid: { color: gridColor, drawTicks: false },
+          border: { display: false },
           ticks: {
             color: textColor,
-            font: { size: 10, family: "'JetBrains Mono', monospace" },
-            callback: v => "$" + v.toFixed(5),
+            font: { size: 10, family: "'IBM Plex Mono', monospace" },
+            callback: v => "$" + Number(v).toFixed(5),
           },
         },
       },
