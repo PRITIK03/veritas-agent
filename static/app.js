@@ -2,7 +2,7 @@ const API_BASE = "";
 const FRONTEND_TIMEOUT_MS = 300000;
 let currentController = null;
 let lastRun = null;
-let trendCache = []; // last /analytics/trend payload, feeds the micro-charts
+let trendCache = []; // last /analytics/trend payload, feeds the analytics chart
 let flowTimers = [];
 let authRequired = false;
 
@@ -79,7 +79,7 @@ function unlockWorkspace() {
   workspace.inert = false;
   workspace.removeAttribute("aria-hidden");
   document.getElementById("session-lock").classList.toggle("hidden", !authRequired);
-  document.getElementById("panel-ask").focus({ preventScroll: true });
+  document.getElementById("query-input").focus({ preventScroll: true });
 }
 
 const authForm = document.getElementById("auth-form");
@@ -130,6 +130,7 @@ async function initializeWorkspace() {
     authRequired = Boolean(config.auth_required);
     const input = document.getElementById("query-input");
     input.maxLength = Number(config.max_query_length) || 2000;
+    updateQueryCount();
     if (!authRequired) {
       unlockWorkspace();
     } else {
@@ -155,6 +156,16 @@ function initTheme() {
       document.documentElement.setAttribute("data-theme", "dark");
     }
   } catch (_) { /* Private browsing can disable storage; the default theme still works. */ }
+  syncThemeControl();
+}
+
+function syncThemeControl() {
+  const isDark = document.documentElement.getAttribute("data-theme") === "dark";
+  const toggle = document.getElementById("theme-toggle");
+  const label = isDark ? "Use light theme" : "Use dark theme";
+  toggle.setAttribute("aria-pressed", String(isDark));
+  toggle.setAttribute("aria-label", label);
+  toggle.title = label;
 }
 
 document.getElementById("theme-toggle").addEventListener("click", () => {
@@ -167,8 +178,8 @@ document.getElementById("theme-toggle").addEventListener("click", () => {
     html.setAttribute("data-theme", "dark");
     try { localStorage.setItem("veritas-theme", "dark"); } catch (_) { /* Theme remains active for this page. */ }
   }
+  syncThemeControl();
   renderTrendChart(trendCache);
-  renderMicroCharts(trendCache);
 });
 
 initTheme();
@@ -234,10 +245,16 @@ function stopStatusTheatre() {
 async function submitQuery() {
   const input = document.getElementById("query-input");
   const query = input.value.trim();
-  if (!query || currentController) return;
-  // Cancel the previous browser request. Keep each controller local so its
-  // timeout/finally handlers cannot abort or reset a newer submission.
-  if (currentController) currentController.abort();
+  const queryError = document.getElementById("query-error");
+  if (!query) {
+    queryError.textContent = "Write a question before running verification.";
+    queryError.classList.remove("hidden");
+    input.focus();
+    return;
+  }
+  queryError.classList.add("hidden");
+  // Ignore duplicate submissions while a request is in flight.
+  if (currentController) return;
   const controller = new AbortController();
   currentController = controller;
   let timedOut = false;
@@ -300,9 +317,27 @@ function hideAnswer() {
 /* ── Example query chips ── */
 document.querySelectorAll(".example-chip").forEach(chip => {
   chip.addEventListener("click", () => {
-    document.getElementById("query-input").value = chip.dataset.query;
-    submitQuery();
+    const input = document.getElementById("query-input");
+    input.value = chip.dataset.query;
+    input.focus();
+    input.setSelectionRange(input.value.length, input.value.length);
+    updateQueryCount();
+    document.getElementById("query-error").classList.add("hidden");
   });
+});
+
+function updateQueryCount() {
+  const input = document.getElementById("query-input");
+  const count = document.getElementById("query-count");
+  const maximum = input.maxLength > 0 ? input.maxLength : 2000;
+  count.textContent = `${input.value.length} / ${maximum}`;
+}
+
+document.getElementById("query-input").addEventListener("input", () => {
+  updateQueryCount();
+  if (document.getElementById("query-input").value.trim()) {
+    document.getElementById("query-error").classList.add("hidden");
+  }
 });
 
 /* ── How this works toggle ── */
@@ -310,7 +345,6 @@ document.getElementById("how-toggle").addEventListener("click", () => {
   const body = document.getElementById("how-body");
   const toggle = document.getElementById("how-toggle");
   const open = body.classList.toggle("hidden");
-  toggle.querySelector(".how-chevron").textContent = open ? "⌄" : "⌃";
   toggle.setAttribute("aria-expanded", String(!open));
 });
 
@@ -658,11 +692,6 @@ async function loadAnalytics() {
 
     const rate = Math.max(0, Math.min(100, Number(data.grounding_success_rate_pct) || 0));
     document.getElementById("a-rate-pct").textContent = rate.toFixed(0) + "%";
-    const gauge = document.getElementById("a-rate-gauge");
-    if (gauge) {
-      const CIRC = 2 * Math.PI * 52; // matches r=52 in the SVG
-      gauge.style.strokeDashoffset = String(CIRC * (1 - Math.min(rate, 100) / 100));
-    }
 
     const ragCount = Math.max(0, Number(data.route_counts?.rag) || 0);
     const webCount = Math.max(0, Number(data.route_counts?.web_search) || 0);
@@ -708,7 +737,6 @@ async function loadTrendChart() {
     const data = await requestJSON("/analytics/trend");
     trendCache = Array.isArray(data) ? data : [];
     renderTrendChart(trendCache);
-    renderMicroCharts(trendCache);
   } catch (err) {
     trendCache = [];
     renderTrendChart([]);
@@ -716,80 +744,8 @@ async function loadTrendChart() {
   }
 }
 
-function renderMicroCharts(data) {
-  const rows = gatherTrendData();
-  renderCostSparks(rows);
-  renderGroundingStrip(rows);
-}
-
-/* ── Micro-charts: pure-SVG sparks under the metric cards ── */
-function gatherTrendData() {
-  // The endpoint returns chronological order. Dedupe by timestamp and retain
-  // the most recent 30 rows for the compact per-run strips.
-  const seen = new Set();
-  const rows = (trendCache || []).filter(d => {
-    const key = d.created_at ?? JSON.stringify(d);
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
-  return rows.slice(-30);
-}
-
 function cssVar(name) {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-}
-
-function renderCostSparks(data) {
-  const costSpark = document.getElementById("spark-cost");
-  const cumulativeSpark = document.getElementById("spark-cum");
-  if (!data.length) {
-    costSpark.replaceChildren();
-    cumulativeSpark.replaceChildren();
-    return;
-  }
-  const costs = data.map(d => Number(d.estimated_cost_usd) || 0);
-  const max = Math.max(...costs, 1e-9);
-  const W = 120, H = 30, n = Math.max(costs.length, 2);
-
-  const pts = costs.map((c, i) => `${(i / (n - 1)) * W},${H - 3 - (c / max) * (H - 8)}`);
-  const line = pts.join(" ");
-  const area = `0,${H} ${line} ${W},${H}`;
-  const accent = cssVar("--accent") || "#1F6B4A";
-
-  const svg = `
-    <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">
-      <polygon points="${area}" fill="${accent}" opacity="0.10"/>
-      <polyline points="${line}" fill="none" stroke="${accent}" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/>
-      <circle cx="${W}" cy="${H - 3 - (costs[costs.length - 1] / max) * (H - 8)}" r="2.4" fill="${accent}"/>
-    </svg>`;
-  costSpark.innerHTML = svg;
-
-  let run = 0;
-  const cum = costs.map(c => (run += c));
-  const cMax = Math.max(...cum, 1e-9);
-  const cPts = cum.map((c, i) => `${(i / (n - 1)) * W},${H - 3 - (c / cMax) * (H - 8)}`);
-  const cyan = cssVar("--river") || "#35607A";
-  const cSvg = `
-    <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">
-      <polygon points="0,${H} ${cPts.join(" ")} ${W},${H}" fill="${cyan}" opacity="0.10"/>
-      <polyline points="${cPts.join(" ")}" fill="none" stroke="${cyan}" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/>
-    </svg>`;
-  cumulativeSpark.innerHTML = cSvg;
-}
-
-function renderGroundingStrip(data) {
-  const strip = document.getElementById("a-ground-strip");
-  if (!strip) return;
-  strip.setAttribute("role", "img");
-  strip.setAttribute("aria-label", "Grounding outcome of the last runs, oldest to newest");
-  if (!data.length) {
-    strip.replaceChildren();
-    return;
-  }
-  strip.innerHTML = data.map(d =>
-    `<span class="spark-dot${d.grounded ? "" : " miss"}" title="$${Number(d.estimated_cost_usd).toFixed(6)} · ${d.grounded ? "Grounded" : "Not grounded"}"></span>`
-  ).join("");
 }
 
 function renderTrendChart(data) {
@@ -810,7 +766,10 @@ function renderTrendChart(data) {
     Object.entries(attributes).forEach(([key, value]) => node.setAttribute(key, String(value)));
     return node;
   };
-  const width = 720, height = 236, left = 56, right = 16, top = 14, bottom = 34;
+  const width = Math.max(host.clientWidth || 720, 320);
+  const height = 236;
+  const left = width < 520 ? 70 : 56;
+  const right = 16, top = 14, bottom = 34;
   const plotWidth = width - left - right;
   const plotHeight = height - top - bottom;
   const costs = rows.map(row => {
@@ -865,4 +824,16 @@ function renderTrendChart(data) {
   last.textContent = "Latest";
   svg.append(first, last);
   host.appendChild(svg);
+}
+
+if ("ResizeObserver" in window) {
+  const trendChart = document.getElementById("trend-chart");
+  let observedWidth = 0;
+  new ResizeObserver(entries => {
+    const width = Math.round(entries[0]?.contentRect.width || 0);
+    if (width > 0 && width !== observedWidth && trendCache.length) {
+      observedWidth = width;
+      renderTrendChart(trendCache);
+    }
+  }).observe(trendChart);
 }

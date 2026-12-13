@@ -35,6 +35,8 @@ The meaning of each color stays stable in both themes. Verdicts use text and sha
 
 The first view is the question composer. Its promise is plain: answers show their evidence. Keep the live index status, example questions and storage notice close to the composer. After a request, show the route, verification trace, verdict, answer, sources and estimated cost. History and analytics are secondary tabs.
 
+The Ask hero maps the evidence path from source pages through a verification seal to an answer page. Keep it diagrammatic and restrained, with one short line-draw and seal animation that resolves immediately for reduced-motion users. Example prompts fill the composer and wait for an explicit submission.
+
 Do not invent activity counts or document status. Read index readiness from the running service. A verifier response must explicitly say `GROUNDED` before the interface uses the verified state. Missing sources, invalid verifier output and failed checks stay unverified. Cost and token counts are estimates unless provider usage metadata is available.
 
 ## Components
@@ -45,7 +47,7 @@ Do not invent activity counts or document status. Read index readiness from the 
 - **Execution trace:** router → RAG or web search → verifier → answer. Retry is an explicit branch. Use active, complete and failed states.
 - **Verdict:** verified uses verde; needs review uses brass. Never make an error look like a grounded answer.
 - **History:** rows expand by click, Enter or Space and expose their state through `aria-expanded`.
-- **Analytics:** use theme-aware SVG, distinguish verdicts by shape and hue, and state that costs are estimates.
+- **Analytics:** use a flat summary strip, a prominent verification rate, a route bar and one responsive trend chart. Distinguish verdicts by shape and hue, and state that costs are estimates. Avoid redundant sparklines and progress rings.
 - **Authentication:** production workspace key exchange produces a short lived HTTP-only session. Never place a server key in browser JavaScript or persistent browser storage.
 
 ## Motion and accessibility

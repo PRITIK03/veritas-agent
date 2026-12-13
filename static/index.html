@@ -22,7 +22,7 @@
         </svg>
         <span class="brand-text">
           <span class="logo">Veritas</span>
-          <span class="logo-tag">QA</span>
+          <span class="logo-tag">Evidence</span>
         </span>
       </div>
       <nav class="tabs" role="tablist" aria-label="Sections">
@@ -31,7 +31,7 @@
         <button class="tab" id="tab-analytics" data-tab="analytics" role="tab" aria-controls="panel-analytics" aria-selected="false">Analytics</button>
       </nav>
       <button id="session-lock" class="session-lock hidden" type="button">Lock</button>
-      <button id="theme-toggle" class="theme-toggle" aria-label="Toggle dark mode" title="Toggle dark mode">
+      <button id="theme-toggle" class="theme-toggle" type="button" aria-label="Use dark theme" aria-pressed="false" title="Use dark theme">
         <svg class="theme-icon light" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
           <circle cx="12" cy="12" r="4"/>
           <path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>
@@ -46,21 +46,42 @@
       <!-- ASK TAB -->
       <section class="tab-panel active" data-tab="ask" role="tabpanel" id="panel-ask" aria-labelledby="tab-ask" tabindex="0">
         <div class="ask-container">
-          <div class="hero-copy">
-            <p class="eyebrow"><span class="eyebrow-mark" aria-hidden="true"></span>Veritas · evidence desk</p>
-            <h1 class="ask-title">An answer should show its work.</h1>
-            <p class="hero-note">Ask across your knowledge base and the live web. Every response is checked against the sources behind it.</p>
+          <div class="hero-stage">
+            <div class="hero-copy">
+              <h1 class="ask-title">An answer should show its work.</h1>
+            </div>
+            <svg class="hero-visual" viewBox="0 0 320 220" fill="none" aria-hidden="true">
+              <path class="proof-connector" d="M106 111h25c12 0 12-28 25-28m0 28h25c12 0 12 28 25 28h5"/>
+              <g class="proof-source">
+                <rect class="proof-page proof-page-back" x="21" y="45" width="82" height="122" rx="3"/>
+                <rect class="proof-page proof-page-front" x="29" y="53" width="82" height="122" rx="3"/>
+                <path class="proof-source-mark" d="M43 70h31"/>
+                <path class="proof-lines" d="M43 84h52M43 96h44M43 108h49M43 132h52M43 144h37"/>
+                <circle class="proof-bullet" cx="45" cy="120" r="2.5"/>
+                <circle class="proof-bullet" cx="53" cy="120" r="2.5"/>
+                <circle class="proof-bullet" cx="61" cy="120" r="2.5"/>
+              </g>
+              <g class="proof-seal">
+                <circle class="proof-seal-outer" cx="156" cy="111" r="31"/>
+                <circle class="proof-seal-inner" cx="156" cy="111" r="24"/>
+                <path class="proof-check" d="m145 111 8 8 15-17"/>
+              </g>
+              <g class="proof-answer">
+                <rect class="proof-page proof-page-front" x="210" y="54" width="82" height="122" rx="3"/>
+                <path class="proof-answer-mark" d="M224 71h32"/>
+                <path class="proof-lines" d="M224 86h53M224 98h46M224 110h49M224 134h52M224 146h38"/>
+                <path class="proof-answer-rule" d="M224 122h27"/>
+              </g>
+              <text class="proof-label" x="70" y="197" text-anchor="middle">SOURCES</text>
+              <text class="proof-label" x="156" y="197" text-anchor="middle">CHECKED</text>
+              <text class="proof-label" x="251" y="197" text-anchor="middle">ANSWER</text>
+            </svg>
+            <p class="hero-note">Ask across your documents and the live web. Each answer is checked against the evidence behind it.</p>
           </div>
-          <svg class="hero-art" viewBox="0 0 200 200" fill="none" aria-hidden="true">
-            <path d="M100 18 162 40v52c0 44-28 74-62 88-34-14-62-44-62-88V40l62-22Z" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/>
-            <path d="M76 98l18 18 32-38" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
-            <circle cx="100" cy="100" r="86" stroke="currentColor" stroke-width="1.5" stroke-dasharray="3 7"/>
-            <circle cx="186" cy="100" r="4" fill="currentColor"/>
-            <circle cx="100" cy="14" r="3" fill="currentColor"/>
-          </svg>
           <div class="how-box">
             <button id="how-toggle" class="how-toggle" aria-expanded="false" aria-controls="how-body">
-              How this works <span class="how-chevron" aria-hidden="true">⌄</span>
+              How this works
+              <svg class="how-chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 6 4.5 4 4.5-4"/></svg>
             </button>
             <div id="how-body" class="how-body hidden">
               <p>Your question is <strong>routed</strong> between the internal knowledge base and live web search.</p>
@@ -68,19 +89,32 @@
               <p>If verification fails, the agent retries once with a broader search — otherwise it tells you honestly what it couldn't verify.</p>
             </div>
           </div>
-          <div class="query-row">
-            <textarea id="query-input" class="query-area" placeholder="Ask a question about the documents..." rows="2" aria-label="Query"></textarea>
-            <button id="submit-btn" class="btn-submit">Submit</button>
+          <div class="query-composer">
+            <label class="query-label" for="query-input">Your question</label>
+            <textarea id="query-input" class="query-area" placeholder="Ask across your documents and the live web…" rows="3" aria-describedby="query-help query-count query-error"></textarea>
+            <p id="query-error" class="query-error hidden" role="alert"></p>
+            <div class="compose-footer">
+              <span id="query-help" class="compose-help"><kbd>Enter</kbd> to find and verify · <kbd>Shift</kbd>+<kbd>Enter</kbd> for a new line</span>
+              <span id="query-count" class="query-count" aria-live="polite">0 / 2000</span>
+              <button id="submit-btn" class="btn-submit" type="button">
+                Find &amp; verify
+                <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M3.5 10h12m-5-5 5 5-5 5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </button>
+            </div>
           </div>
-          <div class="kbd-hint"><kbd>Enter</kbd> to run · <kbd>Shift</kbd>+<kbd>Enter</kbd> for a new line</div>
-          <div class="kb-indicator" id="kb-indicator" role="status"><span class="kb-dot" aria-hidden="true"></span><span id="kb-status-text">Checking the knowledge base…</span></div>
-          <p class="privacy-note">Queries, answers, and source details are saved to workspace history. Leave passwords and access tokens out.</p>
-          <div class="example-chips">
-            <button class="example-chip" data-query="What are the storage limits on paid tiers?">What are the storage limits on paid tiers?</button>
-            <button class="example-chip" data-query="What's the remote work core hours policy?">What's the remote work core hours policy?</button>
-            <button class="example-chip" data-query="How do I authenticate with the Nimbus API?">How do I authenticate with the Nimbus API?</button>
-            <button class="example-chip" data-query="What is the expense reimbursement deadline?">What is the expense reimbursement deadline?</button>
-            <button class="example-chip" data-query="What does the IT security policy say about passwords?">What does the IT security policy say about passwords?</button>
+          <div class="workspace-meta">
+            <div class="kb-indicator" id="kb-indicator" role="status"><span class="kb-dot" aria-hidden="true"></span><span id="kb-status-text">Checking the knowledge base…</span></div>
+            <p class="privacy-note">Queries, answers, and source details are saved to workspace history. Leave passwords and access tokens out.</p>
+          </div>
+          <div class="example-picker">
+            <span class="example-title">Use an example</span>
+            <div class="example-chips">
+              <button class="example-chip" type="button" data-query="What are the storage limits on paid tiers?">What are the storage limits on paid tiers?</button>
+              <button class="example-chip" type="button" data-query="What's the remote work core hours policy?">What's the remote work core hours policy?</button>
+              <button class="example-chip" type="button" data-query="How do I authenticate with the Nimbus API?">How do I authenticate with the Nimbus API?</button>
+              <button class="example-chip" type="button" data-query="What is the expense reimbursement deadline?">What is the expense reimbursement deadline?</button>
+              <button class="example-chip" type="button" data-query="What does the IT security policy say about passwords?">What does the IT security policy say about passwords?</button>
+            </div>
           </div>
           <div id="loading" class="loading hidden" aria-live="polite">
             <span class="loading-dots" aria-hidden="true"><i></i><i></i><i></i></span>
@@ -101,7 +135,7 @@
               <div class="flow-edge"></div>
               <div class="flow-node" data-node="grounding" data-label="Grounding"><span class="flow-step">03</span></div>
               <div class="flow-edge retry-edge hidden" id="retry-edge"></div>
-              <div class="flow-node retry-node hidden" data-node="retry" data-label="Retry"><span class="flow-step">↻</span></div>
+              <div class="flow-node retry-node hidden" data-node="retry" data-label="Retry"><span class="flow-step"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13 5.5V2.8m0 2.7h-2.7M13 5.5a5 5 0 1 0 1.2 4.7"/></svg></span></div>
               <div class="flow-edge"></div>
               <div class="flow-node" data-node="answer" data-label="Answer"><span class="flow-step">04</span></div>
             </div>
@@ -165,7 +199,7 @@
             <span class="empty-msg">No queries yet. Ask something first.</span>
           </div>
           <div id="analytics-body" class="hidden">
-            <div class="stats-grid">
+            <div class="stats-grid" role="group" aria-label="Query summary">
               <div class="metric-card">
                 <div class="metric-num" id="a-total">0</div>
                 <div class="metric-label">Queries</div>
@@ -181,38 +215,24 @@
               <div class="metric-card">
                 <div class="metric-num" id="a-cost">$0.00</div>
                 <div class="metric-label">Avg est. cost</div>
-                <div class="spark" id="spark-cost" aria-hidden="true"></div>
               </div>
               <div class="metric-card">
                 <div class="metric-num" id="a-total-cost">$0.00</div>
                 <div class="metric-label">Total est. cost</div>
-                <div class="spark" id="spark-cum" aria-hidden="true"></div>
               </div>
             </div>
             <div class="section-block">
               <div class="section-head">
-                <span class="section-title">Grounding rate</span>
+                <h2 class="section-title">Verification rate</h2>
               </div>
-              <div class="gauge-wrap">
-                <div style="position:relative;width:132px;height:132px;flex-shrink:0;">
-                  <svg class="gauge" viewBox="0 0 120 120" aria-hidden="true">
-                    <circle class="gauge-track" cx="60" cy="60" r="52"/>
-                    <circle class="gauge-track-inner" cx="60" cy="60" r="40"/>
-                    <circle class="gauge-fill" id="a-rate-gauge" cx="60" cy="60" r="52"/>
-                  </svg>
-                  <div class="gauge-center" style="position:absolute;inset:0;align-items:center;justify-content:center;">
-                    <span class="section-pct" id="a-rate-pct">0%</span>
-                    <span class="gauge-sub">verified</span>
-                  </div>
-                </div>
-                <p class="gauge-note">Share of answers the grounding node could verify against retrieved sources.</p>
+              <div class="verification-summary">
+                <span class="section-pct" id="a-rate-pct">0%</span>
+                <p class="gauge-note">of recorded answers were supported by their retrieved sources.</p>
               </div>
-              <div class="spark-strip" id="a-ground-strip" aria-hidden="true"></div>
-              <div class="spark-caption">Last 30 runs · verde verified / brass needs review</div>
             </div>
             <div class="section-block">
               <div class="section-head">
-                <span class="section-title">Route split</span>
+                <h2 class="section-title">Route split</h2>
               </div>
               <div class="seg-bar" role="img" aria-label="Route split between RAG and web search">
                 <div class="seg-fill rag" id="a-rag-bar"></div>
@@ -226,7 +246,7 @@
             </div>
             <div class="section-block chart-block">
               <div class="section-head">
-                  <span class="section-title">Estimated cost &amp; verification trend</span>
+                <h2 class="section-title">Cost &amp; verification over time</h2>
               </div>
               <div class="chart-wrap"><div id="trend-chart" class="trend-chart" role="img" aria-label="Cost and grounding trend for recent queries"></div></div>
               <div class="chart-legend">
@@ -243,14 +263,16 @@
   <main id="auth-screen" class="auth-screen">
     <section class="auth-card" role="dialog" aria-modal="true" aria-labelledby="auth-title" aria-describedby="auth-copy">
       <div class="auth-mark" aria-hidden="true">V</div>
-      <p class="eyebrow">Private workspace</p>
       <h1 id="auth-title">Unlock Veritas</h1>
       <p class="auth-copy" id="auth-copy">Veritas exchanges your access key for a short lived, HTTP only session. The key is never stored in page storage.</p>
       <form id="auth-form" autocomplete="off">
         <label for="auth-key">Access key</label>
         <input id="auth-key" name="api_key" type="password" autocomplete="off" required>
         <p id="auth-error" class="auth-error hidden" role="alert"></p>
-        <button id="auth-submit" class="btn-submit" type="submit">Open workspace <span aria-hidden="true">↗</span></button>
+        <button id="auth-submit" class="btn-submit" type="submit">
+          Open workspace
+          <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M3.5 10h12m-5-5 5 5-5 5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
       </form>
     </section>
   </main>
