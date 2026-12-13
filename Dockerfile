@@ -3,7 +3,8 @@ FROM python:3.11-slim
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PYTHONIOENCODING=utf-8 \
-    APP_ENV=production
+    APP_ENV=production \
+    EMBEDDING_MODEL_PATH=/opt/veritas-embedding-model
 
 WORKDIR /app
 
@@ -20,9 +21,11 @@ COPY data/docs/ ./data/docs/
 COPY sql/ ./sql/
 COPY static/ ./static/
 
-# Bake the FAISS index (and the embedding-model download) into the image
-# so the container never depends on a local data/faiss_index/ at runtime.
-RUN python scripts/build_index.py
+# Bake the embedding model and FAISS index into the image. Runtime startup
+# loads the local model path and does not need model-hub network access.
+RUN python -c "from sentence_transformers import SentenceTransformer; from app.config import settings; SentenceTransformer(settings.EMBEDDING_MODEL).save(settings.EMBEDDING_MODEL_PATH)" \
+    && python scripts/build_index.py \
+    && rm -rf /root/.cache/huggingface
 
 RUN groupadd --system --gid 10001 veritas \
     && useradd --system --uid 10001 --gid veritas --home-dir /app --no-create-home veritas

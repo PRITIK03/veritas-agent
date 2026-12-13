@@ -26,7 +26,7 @@ def _load():
         return
     with _load_lock:
         if _model is None:
-            _model = SentenceTransformer(settings.EMBEDDING_MODEL)
+            _model = SentenceTransformer(settings.EMBEDDING_MODEL_PATH)
         if _index is None:
             _index = faiss.read_index(INDEX_PATH)
         if _meta is None:

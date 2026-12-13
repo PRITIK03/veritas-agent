@@ -1,133 +1,136 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-type="software" data-theme="dark">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Veritas — Answers with evidence</title>
-  <meta name="description" content="Ask across your knowledge base and the live web. Veritas checks every answer against its sources before it lands.">
-  <meta name="theme-color" content="#F3F2EC">
+  <meta name="page-type" content="software">
+  <meta name="site-kind" content="software">
+  <meta name="description" content="Trace questions from source to verdict in Veritas, an evidence-first knowledge workspace.">
+  <meta name="theme-color" content="#080B14">
+  <title>Veritas — Evidence in motion</title>
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400..700&family=IBM+Plex+Mono:wght@400;500;600&family=Instrument+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/static/style.css">
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/style.css?v=orbit-20261213">
 </head>
 <body class="auth-locked">
   <div class="app" id="workspace" inert aria-hidden="true">
     <header class="topbar">
-      <div class="topbar-left">
-        <svg class="brand-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true">
-          <path d="M16 3 27 7v8c0 7.2-4.7 12.2-11 14C9.7 27.2 5 22.2 5 15V7l11-4Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
-          <path d="M11.5 15.5 14.5 18.5 21 12" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+      <a class="brand" href="#top" aria-label="Veritas home">
+        <svg class="brand-mark" viewBox="0 0 40 40" fill="none" aria-hidden="true">
+          <ellipse class="brand-orbit brand-orbit-a" cx="20" cy="20" rx="16" ry="7" transform="rotate(-36 20 20)"/>
+          <ellipse class="brand-orbit brand-orbit-b" cx="20" cy="20" rx="16" ry="7" transform="rotate(36 20 20)"/>
+          <circle class="brand-core" cx="20" cy="20" r="4"/>
         </svg>
-        <span class="brand-text">
-          <span class="logo">Veritas</span>
-          <span class="logo-tag">Evidence</span>
-        </span>
+        <span class="brand-word">veritas<span class="brand-period">.</span></span>
+        <span class="brand-divider" aria-hidden="true"></span>
+        <span class="brand-descriptor">Evidence workspace</span>
+      </a>
+      <div class="nav-tools">
+        <div class="preview-pill hidden" id="preview-mode-banner" role="status">
+          <span class="preview-pulse" aria-hidden="true"></span>
+          <span>PREVIEW · SYNTHETIC DATA</span>
+        </div>
+        <nav class="tabs" role="tablist" aria-label="Workspace sections">
+          <button class="tab active" id="tab-ask" data-tab="ask" role="tab" aria-controls="panel-ask" aria-selected="true" type="button">Ask</button>
+          <button class="tab" id="tab-history" data-tab="history" role="tab" aria-controls="panel-history" aria-selected="false" type="button">History</button>
+          <button class="tab" id="tab-analytics" data-tab="analytics" role="tab" aria-controls="panel-analytics" aria-selected="false" type="button">Analytics</button>
+        </nav>
+        <button id="session-lock" class="session-lock hidden" type="button">Lock</button>
+        <button id="theme-toggle" class="theme-toggle" type="button" aria-label="Use light theme" aria-pressed="true" title="Use light theme">
+          <svg class="theme-icon light" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4m11.4-11.4 1.4-1.4"/>
+          </svg>
+          <svg class="theme-icon dark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M20.4 15.1A8.4 8.4 0 0 1 8.9 3.6a8.5 8.5 0 1 0 11.5 11.5Z"/>
+            <path d="m16.2 4.2.45 1.35L18 6l-1.35.45L16.2 7.8l-.45-1.35L14.4 6l1.35-.45.45-1.35Z"/>
+          </svg>
+        </button>
       </div>
-      <nav class="tabs" role="tablist" aria-label="Sections">
-        <button class="tab active" id="tab-ask" data-tab="ask" role="tab" aria-controls="panel-ask" aria-selected="true">Ask</button>
-        <button class="tab" id="tab-history" data-tab="history" role="tab" aria-controls="panel-history" aria-selected="false">History</button>
-        <button class="tab" id="tab-analytics" data-tab="analytics" role="tab" aria-controls="panel-analytics" aria-selected="false">Analytics</button>
-      </nav>
-      <button id="session-lock" class="session-lock hidden" type="button">Lock</button>
-      <button id="theme-toggle" class="theme-toggle" type="button" aria-label="Use dark theme" aria-pressed="false" title="Use dark theme">
-        <svg class="theme-icon light" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
-          <circle cx="12" cy="12" r="4"/>
-          <path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>
-        </svg>
-        <svg class="theme-icon dark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/>
-        </svg>
-      </button>
     </header>
 
-    <main class="main">
-      <!-- ASK TAB -->
+    <main class="main" id="top">
       <section class="tab-panel active" data-tab="ask" role="tabpanel" id="panel-ask" aria-labelledby="tab-ask" tabindex="0">
         <div class="ask-container">
-          <div class="hero-stage">
+          <section class="hero-stage" aria-labelledby="hero-title">
             <div class="hero-copy">
-              <h1 class="ask-title">An answer should show its work.</h1>
+              <h1 class="ask-title" id="hero-title">Follow the signal.<br><span>Find the source.</span></h1>
+              <p class="hero-note">Veritas routes your question through documents or the live web, then checks the answer against its evidence.</p>
+              <div class="hero-steps" role="group" aria-label="Verification process">
+                <span><i>01</i> Route</span><b aria-hidden="true"></b>
+                <span><i>02</i> Verify</span><b aria-hidden="true"></b>
+                <span><i>03</i> Trace</span>
+              </div>
             </div>
-            <svg class="hero-visual" viewBox="0 0 320 220" fill="none" aria-hidden="true">
-              <path class="proof-connector" d="M106 111h25c12 0 12-28 25-28m0 28h25c12 0 12 28 25 28h5"/>
-              <g class="proof-source">
-                <rect class="proof-page proof-page-back" x="21" y="45" width="82" height="122" rx="3"/>
-                <rect class="proof-page proof-page-front" x="29" y="53" width="82" height="122" rx="3"/>
-                <path class="proof-source-mark" d="M43 70h31"/>
-                <path class="proof-lines" d="M43 84h52M43 96h44M43 108h49M43 132h52M43 144h37"/>
-                <circle class="proof-bullet" cx="45" cy="120" r="2.5"/>
-                <circle class="proof-bullet" cx="53" cy="120" r="2.5"/>
-                <circle class="proof-bullet" cx="61" cy="120" r="2.5"/>
-              </g>
-              <g class="proof-seal">
-                <circle class="proof-seal-outer" cx="156" cy="111" r="31"/>
-                <circle class="proof-seal-inner" cx="156" cy="111" r="24"/>
-                <path class="proof-check" d="m145 111 8 8 15-17"/>
-              </g>
-              <g class="proof-answer">
-                <rect class="proof-page proof-page-front" x="210" y="54" width="82" height="122" rx="3"/>
-                <path class="proof-answer-mark" d="M224 71h32"/>
-                <path class="proof-lines" d="M224 86h53M224 98h46M224 110h49M224 134h52M224 146h38"/>
-                <path class="proof-answer-rule" d="M224 122h27"/>
-              </g>
-              <text class="proof-label" x="70" y="197" text-anchor="middle">SOURCES</text>
-              <text class="proof-label" x="156" y="197" text-anchor="middle">CHECKED</text>
-              <text class="proof-label" x="251" y="197" text-anchor="middle">ANSWER</text>
-            </svg>
-            <p class="hero-note">Ask across your documents and the live web. Each answer is checked against the evidence behind it.</p>
-          </div>
-          <div class="how-box">
-            <button id="how-toggle" class="how-toggle" aria-expanded="false" aria-controls="how-body">
-              How this works
-              <svg class="how-chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 6 4.5 4 4.5-4"/></svg>
-            </button>
-            <div id="how-body" class="how-body hidden">
-              <p>Your question is <strong>routed</strong> between the internal knowledge base and live web search.</p>
-              <p>An answer is drafted from the retrieved sources, then <strong>self-verified</strong> against them before you see it.</p>
-              <p>If verification fails, the agent retries once with a broader search — otherwise it tells you honestly what it couldn't verify.</p>
+            <div class="scene-stage" id="scene-stage">
+              <div class="scene-halo" aria-hidden="true"></div>
+              <canvas id="evidence-world" aria-hidden="true">Interactive 3D evidence orbit.</canvas>
+              <div class="scene-topline">
+                <span class="scene-kicker"><span class="scene-kicker-mark"></span> Evidence orbit</span>
+                <span id="scene-state" class="scene-state">STANDBY</span>
+              </div>
+              <div class="scene-coordinate" aria-hidden="true">FIELD 01 <span>·</span> 3D TRACE</div>
+              <div class="scene-readout" aria-live="polite" aria-atomic="true">
+                <span class="scene-readout-mark" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="8.5"/><path d="m8.5 12.2 2.2 2.2 4.9-5"/></svg>
+                </span>
+                <span class="scene-readout-copy"><strong id="scene-count">No sources yet</strong><span id="scene-caption">Ask to bring the evidence into orbit.</span></span>
+              </div>
+              <span class="scene-hint"><span class="mouse-glyph" aria-hidden="true"></span> Move to explore</span>
             </div>
-          </div>
-          <div class="query-composer">
-            <label class="query-label" for="query-input">Your question</label>
-            <textarea id="query-input" class="query-area" placeholder="Ask across your documents and the live web…" rows="3" aria-describedby="query-help query-count query-error"></textarea>
-            <p id="query-error" class="query-error hidden" role="alert"></p>
-            <div class="compose-footer">
-              <span id="query-help" class="compose-help"><kbd>Enter</kbd> to find and verify · <kbd>Shift</kbd>+<kbd>Enter</kbd> for a new line</span>
-              <span id="query-count" class="query-count" aria-live="polite">0 / 2000</span>
-              <button id="submit-btn" class="btn-submit" type="button">
-                Find &amp; verify
-                <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M3.5 10h12m-5-5 5 5-5 5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </section>
+
+          <section class="question-section" aria-labelledby="question-title">
+            <div class="section-heading">
+              <div><span class="section-index">THE QUESTION</span><h2 id="question-title">What do you need to know?</h2></div>
+              <button id="how-toggle" class="how-toggle" aria-expanded="false" aria-controls="how-body" type="button">
+                How verification works
+                <svg class="how-chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 6 4.5 4 4.5-4"/></svg>
               </button>
             </div>
-          </div>
-          <div class="workspace-meta">
-            <div class="kb-indicator" id="kb-indicator" role="status"><span class="kb-dot" aria-hidden="true"></span><span id="kb-status-text">Checking the knowledge base…</span></div>
-            <p class="privacy-note">Queries, answers, and source details are saved to workspace history. Leave passwords and access tokens out.</p>
-          </div>
-          <div class="example-picker">
-            <span class="example-title">Use an example</span>
-            <div class="example-chips">
-              <button class="example-chip" type="button" data-query="What are the storage limits on paid tiers?">What are the storage limits on paid tiers?</button>
-              <button class="example-chip" type="button" data-query="What's the remote work core hours policy?">What's the remote work core hours policy?</button>
-              <button class="example-chip" type="button" data-query="How do I authenticate with the Nimbus API?">How do I authenticate with the Nimbus API?</button>
-              <button class="example-chip" type="button" data-query="What is the expense reimbursement deadline?">What is the expense reimbursement deadline?</button>
-              <button class="example-chip" type="button" data-query="What does the IT security policy say about passwords?">What does the IT security policy say about passwords?</button>
+            <div id="how-body" class="how-body hidden">
+              <p>Your question is routed to the indexed knowledge base or live web search. Veritas drafts an answer from retrieved passages, then checks it against those passages. If evidence is missing or the check fails, the result stays unverified.</p>
             </div>
-          </div>
-          <div id="loading" class="loading hidden" aria-live="polite">
-            <span class="loading-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+            <div class="query-composer">
+              <label class="query-label" for="query-input">Ask Veritas</label>
+              <textarea id="query-input" class="query-area" placeholder="Ask a question about your documents or the live web…" rows="3" aria-describedby="query-help query-count query-error"></textarea>
+              <p id="query-error" class="query-error hidden" role="alert"></p>
+              <div class="compose-footer">
+                <span id="query-help" class="compose-help"><kbd>Enter</kbd> to verify <span aria-hidden="true">·</span> <kbd>Shift</kbd>+<kbd>Enter</kbd> for a new line</span>
+                <span id="query-count" class="query-count" aria-live="polite">0 / 2000</span>
+                <button id="submit-btn" class="btn-submit" type="button">
+                  <span>Find evidence</span>
+                  <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M3.5 10h12m-5-5 5 5-5 5"/></svg>
+                </button>
+              </div>
+            </div>
+            <div class="workspace-meta">
+              <div class="kb-indicator" id="kb-indicator" role="status"><span class="kb-dot" aria-hidden="true"></span><span id="kb-status-text">Checking the knowledge base…</span></div>
+              <p class="privacy-note">Questions and answers are saved to workspace history. Keep passwords and access tokens out.</p>
+            </div>
+            <div class="example-picker">
+              <span class="example-title">Try a question</span>
+              <div class="example-chips">
+                <button class="example-chip" type="button" data-query="What are the storage limits on paid tiers?">Storage limits</button>
+                <button class="example-chip" type="button" data-query="What's the remote work core hours policy?">Remote work hours</button>
+                <button class="example-chip" type="button" data-query="How do I authenticate with the Nimbus API?">Nimbus API auth</button>
+                <button class="example-chip" type="button" data-query="What is the expense reimbursement deadline?">Expense deadline</button>
+                <button class="example-chip" type="button" data-query="What does the IT security policy say about passwords?">Password policy</button>
+              </div>
+            </div>
+          </section>
+
+          <div id="loading" class="loading hidden" aria-live="polite" aria-label="Veritas is checking sources">
+            <span class="loading-orbit" aria-hidden="true"><i></i><i></i><i></i></span>
             <span id="loading-status" class="status-line">Routing your question…</span>
           </div>
           <div id="skeleton" class="skeleton hidden" aria-live="polite" aria-label="Loading answer">
-            <div class="skeleton-block skeleton-badge"></div>
-            <div class="skeleton-block skeleton-answer"></div>
-            <div class="skeleton-block skeleton-stats"></div>
+            <div class="skeleton-block skeleton-badge"></div><div class="skeleton-block skeleton-answer"></div><div class="skeleton-block skeleton-stats"></div>
           </div>
 
-          <div id="flow-panel" class="flow-panel hidden">
-            <div class="flow-title">Execution trace</div>
+          <section id="flow-panel" class="flow-panel hidden" aria-labelledby="flow-title">
+            <div class="flow-heading"><h2 class="flow-title" id="flow-title">The route your question took</h2><span class="flow-live"><i></i> TRACE</span></div>
             <div class="flow-diagram" id="flow-diagram">
               <div class="flow-node" data-node="router" data-label="Router"><span class="flow-step">01</span></div>
               <div class="flow-edge"></div>
@@ -139,121 +142,55 @@
               <div class="flow-edge"></div>
               <div class="flow-node" data-node="answer" data-label="Answer"><span class="flow-step">04</span></div>
             </div>
-            <div class="flow-meta">
-              <span id="flow-route">Route: —</span>
-              <span id="flow-retry">Retry: —</span>
-            </div>
-          </div>
+            <div class="flow-meta"><span id="flow-route">Route: —</span><span id="flow-retry">Retry: —</span></div>
+          </section>
 
-          <div id="answer-panel" class="answer-panel hidden">
+          <section id="answer-panel" class="answer-panel hidden" aria-label="Verified answer">
             <div class="answer-card">
               <div class="answer-header">
-                <span id="verdict-badge" class="badge"></span>
-                <span id="route-label" class="route-tag"></span>
-                <button class="copy-btn" id="copy-answer" title="Copy answer">Copy</button>
+                <span id="verdict-badge" class="badge"></span><span id="route-label" class="route-tag"></span>
+                <button class="copy-btn" id="copy-answer" title="Copy answer" type="button">Copy answer</button>
               </div>
               <pre id="answer-text" class="answer-text"></pre>
-              <div id="sources-section" class="sources hidden">
-                <div class="sources-heading">Sources</div>
-                <ul id="sources-list" class="sources-list"></ul>
-              </div>
+              <div id="sources-section" class="sources hidden"><div class="sources-heading">Sources in this orbit</div><ul id="sources-list" class="sources-list"></ul></div>
               <div id="run-stats" class="stats hidden">
                 <div class="stat-item"><span class="stat-key">Latency</span><span id="stat-latency" class="stat-val"></span></div>
-                <div class="stat-item"><span class="stat-key">Input</span><span id="stat-input-tokens" class="stat-val"></span></div>
-                <div class="stat-item"><span class="stat-key">Output</span><span id="stat-output-tokens" class="stat-val"></span></div>
-                <div class="stat-item"><span class="stat-key">Est. cost</span><span id="stat-cost" class="stat-val"></span></div>
+                <div class="stat-item"><span class="stat-key">Input tokens</span><span id="stat-input-tokens" class="stat-val"></span></div>
+                <div class="stat-item"><span class="stat-key">Output tokens</span><span id="stat-output-tokens" class="stat-val"></span></div>
+                <div class="stat-item"><span class="stat-key">Estimated cost</span><span id="stat-cost" class="stat-val"></span></div>
               </div>
-              <button class="copy-btn" id="copy-run" title="Copy full run as Markdown">Copy full run as Markdown</button>
+              <button class="copy-run-btn" id="copy-run" title="Copy full run as Markdown" type="button">Copy the complete evidence trail <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M4 16 16 4m-9 0h9v9"/></svg></button>
               <div id="error-banner" class="error hidden" role="alert"></div>
             </div>
-          </div>
+          </section>
         </div>
       </section>
 
-      <!-- HISTORY TAB -->
       <section class="tab-panel" data-tab="history" role="tabpanel" id="panel-history" aria-labelledby="tab-history" aria-hidden="true" tabindex="0">
         <div class="history-container">
-          <h1 class="page-title">History</h1>
-          <div id="history-loading" class="loading">Loading...</div>
-          <div id="history-empty" class="empty hidden">
-            <svg class="empty-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/>
-            </svg>
-            <span class="empty-msg">No queries yet. Ask something first.</span>
-          </div>
-          <div id="history-body" class="hidden">
-            <div class="history-table" id="history-table"></div>
-          </div>
+          <header class="page-heading"><div><span class="section-index">YOUR WORKSPACE</span><h1 class="page-title">Recent questions</h1></div><p>Every question leaves a trace.</p></header>
+          <div id="history-loading" class="loading">Loading history…</div>
+          <div id="history-empty" class="empty hidden"><svg class="empty-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M5.7 8.2c2.1 1.2 3.7 1.4 6.3 1.4s4.3-.2 6.3-1.4M5.7 15.8c2.1-1.2 3.7-1.4 6.3-1.4s4.3.2 6.3 1.4"/></svg><span class="empty-msg">No questions yet. Ask Veritas something first.</span></div>
+          <div id="history-body" class="hidden"><div id="history-table" class="history-table"></div></div>
         </div>
       </section>
 
-      <!-- ANALYTICS TAB -->
       <section class="tab-panel" data-tab="analytics" role="tabpanel" id="panel-analytics" aria-labelledby="tab-analytics" aria-hidden="true" tabindex="0">
         <div class="analytics-container">
-          <h1 class="page-title">Query analytics</h1>
-          <div id="analytics-loading" class="loading">Loading...</div>
-          <div id="analytics-empty" class="empty hidden">
-            <svg class="empty-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
-              <path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/>
-            </svg>
-            <span class="empty-msg">No queries yet. Ask something first.</span>
-          </div>
+          <header class="page-heading"><div><span class="section-index">A RECORD OF THE WORK</span><h1 class="page-title">Query analytics</h1></div><p>Costs are estimates unless provider usage is available.</p></header>
+          <div id="analytics-loading" class="loading">Loading analytics…</div>
+          <div id="analytics-empty" class="empty hidden"><svg class="empty-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M5.7 8.2c2.1 1.2 3.7 1.4 6.3 1.4s4.3-.2 6.3-1.4M5.7 15.8c2.1-1.2 3.7-1.4 6.3-1.4s4.3.2 6.3 1.4"/></svg><span class="empty-msg">No analytics yet. Run your first question.</span></div>
           <div id="analytics-body" class="hidden">
             <div class="stats-grid" role="group" aria-label="Query summary">
-              <div class="metric-card">
-                <div class="metric-num" id="a-total">0</div>
-                <div class="metric-label">Queries</div>
-              </div>
-              <div class="metric-card">
-                <div class="metric-num" id="a-session">0</div>
-                <div class="metric-label">This session</div>
-              </div>
-              <div class="metric-card">
-                <div class="metric-num" id="a-latency">0ms</div>
-                <div class="metric-label">Avg latency</div>
-              </div>
-              <div class="metric-card">
-                <div class="metric-num" id="a-cost">$0.00</div>
-                <div class="metric-label">Avg est. cost</div>
-              </div>
-              <div class="metric-card">
-                <div class="metric-num" id="a-total-cost">$0.00</div>
-                <div class="metric-label">Total est. cost</div>
-              </div>
+              <div class="metric-card"><div class="metric-num" id="a-total">0</div><div class="metric-label">Queries</div></div>
+              <div class="metric-card"><div class="metric-num" id="a-session">0</div><div class="metric-label">This session</div></div>
+              <div class="metric-card"><div class="metric-num" id="a-latency">0ms</div><div class="metric-label">Average latency</div></div>
+              <div class="metric-card"><div class="metric-num" id="a-cost">$0.00</div><div class="metric-label">Average estimated cost</div></div>
+              <div class="metric-card"><div class="metric-num" id="a-total-cost">$0.00</div><div class="metric-label">Total estimated cost</div></div>
             </div>
-            <div class="section-block">
-              <div class="section-head">
-                <h2 class="section-title">Verification rate</h2>
-              </div>
-              <div class="verification-summary">
-                <span class="section-pct" id="a-rate-pct">0%</span>
-                <p class="gauge-note">of recorded answers were supported by their retrieved sources.</p>
-              </div>
-            </div>
-            <div class="section-block">
-              <div class="section-head">
-                <h2 class="section-title">Route split</h2>
-              </div>
-              <div class="seg-bar" role="img" aria-label="Route split between RAG and web search">
-                <div class="seg-fill rag" id="a-rag-bar"></div>
-                <div class="seg-fill web" id="a-web-bar"></div>
-                <div class="seg-pad"></div>
-              </div>
-              <div class="split-legend">
-                <span class="legend-item"><span class="legend-dot" style="background:var(--accent)"></span>RAG&nbsp;<strong id="a-rag-val">0</strong></span>
-                <span class="legend-item"><span class="legend-dot" style="background:var(--river)"></span>Web&nbsp;<strong id="a-web-val">0</strong></span>
-              </div>
-            </div>
-            <div class="section-block chart-block">
-              <div class="section-head">
-                <h2 class="section-title">Cost &amp; verification over time</h2>
-              </div>
-              <div class="chart-wrap"><div id="trend-chart" class="trend-chart" role="img" aria-label="Cost and grounding trend for recent queries"></div></div>
-              <div class="chart-legend">
-                <span class="legend-item"><span class="legend-dot grounded" aria-hidden="true"></span>Grounded</span>
-                <span class="legend-item"><span class="legend-dot unverified" aria-hidden="true"></span>Not grounded</span>
-              </div>
-            </div>
+            <section class="section-block"><div class="section-head"><h2 class="section-title">Verification rate</h2><span class="section-context">EVIDENCE CHECK</span></div><div class="verification-summary"><span class="section-pct" id="a-rate-pct">0%</span><p class="gauge-note">of recorded answers were supported by their retrieved sources.</p></div></section>
+            <section class="section-block"><div class="section-head"><h2 class="section-title">Route split</h2><span class="section-context">RAG / LIVE WEB</span></div><div class="seg-bar" role="img" aria-label="Route split between RAG and web search"><div class="seg-fill rag" id="a-rag-bar"></div><div class="seg-fill web" id="a-web-bar"></div><div class="seg-pad"></div></div><div class="split-legend"><span class="legend-item"><span class="legend-dot rag" aria-hidden="true"></span>RAG&nbsp;<strong id="a-rag-val">0</strong></span><span class="legend-item"><span class="legend-dot web" aria-hidden="true"></span>Web&nbsp;<strong id="a-web-val">0</strong></span></div></section>
+            <section class="section-block chart-block"><div class="section-head"><h2 class="section-title">Cost &amp; verification over time</h2><span class="section-context">LAST 30 RUNS</span></div><div class="chart-wrap"><div id="trend-chart" class="trend-chart" role="img" aria-label="Cost and grounding trend for recent queries"></div></div><div class="chart-legend"><span class="legend-item"><span class="legend-dot grounded" aria-hidden="true"></span>Grounded</span><span class="legend-item"><span class="legend-dot unverified" aria-hidden="true"></span>Needs review</span></div></section>
           </div>
         </div>
       </section>
@@ -262,21 +199,19 @@
 
   <main id="auth-screen" class="auth-screen">
     <section class="auth-card" role="dialog" aria-modal="true" aria-labelledby="auth-title" aria-describedby="auth-copy">
-      <div class="auth-mark" aria-hidden="true">V</div>
-      <h1 id="auth-title">Unlock Veritas</h1>
-      <p class="auth-copy" id="auth-copy">Veritas exchanges your access key for a short lived, HTTP only session. The key is never stored in page storage.</p>
+      <div class="auth-mark" aria-hidden="true"><svg viewBox="0 0 40 40" fill="none"><ellipse cx="20" cy="20" rx="16" ry="7" transform="rotate(-36 20 20)"/><ellipse cx="20" cy="20" rx="16" ry="7" transform="rotate(36 20 20)"/><circle cx="20" cy="20" r="4"/></svg></div>
+      <p class="auth-kicker">PRIVATE EVIDENCE WORKSPACE</p>
+      <h1 id="auth-title">Unlock Veritas.</h1>
+      <p class="auth-copy" id="auth-copy">Your access key opens a short-lived session. It is never stored in page storage.</p>
       <form id="auth-form" autocomplete="off">
-        <label for="auth-key">Access key</label>
+        <label for="auth-key">Workspace access key</label>
         <input id="auth-key" name="api_key" type="password" autocomplete="off" required>
         <p id="auth-error" class="auth-error hidden" role="alert"></p>
-        <button id="auth-submit" class="btn-submit" type="submit">
-          Open workspace
-          <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M3.5 10h12m-5-5 5 5-5 5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        </button>
+        <button id="auth-submit" class="btn-submit" type="submit"><span>Open workspace</span><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M3.5 10h12m-5-5 5 5-5 5"/></svg></button>
       </form>
     </section>
   </main>
-  <script src="/static/app.js"></script>
   <div id="toast-container" aria-live="polite"></div>
+  <script src="/static/app.js?v=orbit-20261213"></script>
 </body>
 </html>

@@ -41,6 +41,7 @@ class Settings:
     GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.6-flash")
     OPENROUTER_FALLBACK_MODEL = os.getenv("OPENROUTER_FALLBACK_MODEL", "google/gemini-2.5-flash-lite:free")
     EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL", "all-MiniLM-L6-v2")
+    EMBEDDING_MODEL_PATH = os.getenv("EMBEDDING_MODEL_PATH") or EMBEDDING_MODEL
     MAX_QUERY_LENGTH = int(os.getenv("MAX_QUERY_LENGTH", "2000"))
     LLM_TIMEOUT_SECONDS = float(os.getenv("LLM_TIMEOUT_SECONDS", "20"))
     WEB_SEARCH_TIMEOUT_SECONDS = float(os.getenv("WEB_SEARCH_TIMEOUT_SECONDS", "12"))
@@ -80,6 +81,12 @@ def validate_settings() -> None:
         key = settings.VERITAS_API_KEY or ""
         if len(key) < 32 or key.lower() in {"your_api_key_here", "change-me", "changeme"}:
             raise RuntimeError("Production requires VERITAS_API_KEY with at least 32 characters.")
+        gemini_key = settings.GEMINI_API_KEY or ""
+        if not gemini_key or gemini_key.lower() in {"your_gemini_key_here", "change-me", "changeme"}:
+            raise RuntimeError("Production requires a configured GEMINI_API_KEY for answer generation.")
+        database_password = settings.POSTGRES_PASSWORD or ""
+        if not database_password or database_password.lower() in {"your_pg_password", "change-me", "changeme"}:
+            raise RuntimeError("Production requires a configured POSTGRES_PASSWORD for query history and analytics.")
         if settings.LLM_CACHE_ENABLED:
             raise RuntimeError("LLM_CACHE_ENABLED must be false in production because the cache stores prompts and responses.")
         if settings.POSTGRES_SSLMODE not in {"require", "verify-ca", "verify-full"}:

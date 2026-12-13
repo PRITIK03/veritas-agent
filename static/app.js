@@ -1,10 +1,38 @@
 const API_BASE = "";
 const FRONTEND_TIMEOUT_MS = 300000;
+const DEMO_PREVIEW = new URLSearchParams(window.location.search).get("preview") === "1";
 let currentController = null;
 let lastRun = null;
 let trendCache = []; // last /analytics/trend payload, feeds the analytics chart
 let flowTimers = [];
 let authRequired = false;
+let evidenceScene = null;
+let demoQueryCount = 12;
+let demoSessionCount = 0;
+let demoGroundedCount = 10;
+let demoTotalCost = 0.0036;
+let demoTotalLatency = 1180 * demoQueryCount;
+const demoRouteCounts = { rag: 7, web_search: 5 };
+
+const DEMO_TREND = [
+  { created_at: "2026-12-01T10:00:00Z", estimated_cost_usd: 0.00020, grounded: true },
+  { created_at: "2026-12-02T10:00:00Z", estimated_cost_usd: 0.00030, grounded: true },
+  { created_at: "2026-12-03T10:00:00Z", estimated_cost_usd: 0.00040, grounded: false },
+  { created_at: "2026-12-04T10:00:00Z", estimated_cost_usd: 0.00025, grounded: true },
+  { created_at: "2026-12-05T10:00:00Z", estimated_cost_usd: 0.00035, grounded: true },
+  { created_at: "2026-12-06T10:00:00Z", estimated_cost_usd: 0.00030, grounded: true },
+  { created_at: "2026-12-07T10:00:00Z", estimated_cost_usd: 0.00045, grounded: false },
+  { created_at: "2026-12-08T10:00:00Z", estimated_cost_usd: 0.00025, grounded: true },
+  { created_at: "2026-12-09T10:00:00Z", estimated_cost_usd: 0.00035, grounded: true },
+  { created_at: "2026-12-10T10:00:00Z", estimated_cost_usd: 0.00020, grounded: true },
+  { created_at: "2026-12-11T10:00:00Z", estimated_cost_usd: 0.00025, grounded: true },
+  { created_at: "2026-12-12T10:00:00Z", estimated_cost_usd: 0.00030, grounded: true },
+];
+
+const DEMO_HISTORY = [
+  { query: "What belongs in an incident handoff?", route: "rag", estimated_cost_usd: 0.00021, latency_ms: 824, created_at: "2026-12-12T14:20:00Z", grounded: true },
+  { query: "Summarize the sample travel policy.", route: "web_search", estimated_cost_usd: 0.00034, latency_ms: 1420, created_at: "2026-12-12T13:42:00Z", grounded: false, failure_reason: "Synthetic preview record; no live verification occurred." },
+];
 
 const tabs = document.querySelectorAll(".tab");
 const panels = document.querySelectorAll(".tab-panel");
@@ -125,6 +153,20 @@ document.getElementById("session-lock").addEventListener("click", async () => {
 });
 
 async function initializeWorkspace() {
+  if (DEMO_PREVIEW) {
+    authRequired = false;
+    const input = document.getElementById("query-input");
+    input.maxLength = 2000;
+    updateQueryCount();
+    document.body.classList.add("preview-mode");
+    document.getElementById("preview-mode-banner").classList.remove("hidden");
+    unlockWorkspace();
+    const label = document.getElementById("kb-status-text");
+    label.textContent = "Sample workspace · synthetic preview";
+    document.getElementById("kb-indicator").classList.add("is-preview");
+    updateEvidenceScene("idle", "preview", 0);
+    return;
+  }
   try {
     const config = await requestJSON("/api/config");
     authRequired = Boolean(config.auth_required);
@@ -147,20 +189,17 @@ async function initializeWorkspace() {
   }
 }
 
-initializeWorkspace();
-
 /* ── Theme toggle ── */
 function initTheme() {
   try {
-    if (localStorage.getItem("veritas-theme") === "dark") {
-      document.documentElement.setAttribute("data-theme", "dark");
-    }
+    const savedTheme = localStorage.getItem("veritas-theme");
+    document.documentElement.setAttribute("data-theme", savedTheme === "light" ? "light" : "dark");
   } catch (_) { /* Private browsing can disable storage; the default theme still works. */ }
   syncThemeControl();
 }
 
 function syncThemeControl() {
-  const isDark = document.documentElement.getAttribute("data-theme") === "dark";
+  const isDark = document.documentElement.getAttribute("data-theme") !== "light";
   const toggle = document.getElementById("theme-toggle");
   const label = isDark ? "Use light theme" : "Use dark theme";
   toggle.setAttribute("aria-pressed", String(isDark));
@@ -170,9 +209,9 @@ function syncThemeControl() {
 
 document.getElementById("theme-toggle").addEventListener("click", () => {
   const html = document.documentElement;
-  const isDark = html.getAttribute("data-theme") === "dark";
+  const isDark = html.getAttribute("data-theme") !== "light";
   if (isDark) {
-    html.removeAttribute("data-theme");
+    html.setAttribute("data-theme", "light");
     try { localStorage.setItem("veritas-theme", "light"); } catch (_) { /* Theme remains active for this page. */ }
   } else {
     html.setAttribute("data-theme", "dark");
@@ -234,8 +273,28 @@ function setStatusLine(text) {
   if (el) el.textContent = text;
 }
 
+function updateEvidenceScene(state, route = "", sourceCount = 0) {
+  const sceneState = document.getElementById("scene-state");
+  const sceneCount = document.getElementById("scene-count");
+  const sceneCaption = document.getElementById("scene-caption");
+  const count = Math.max(0, Number(sourceCount) || 0);
+  const routeLabel = route === "web_search" ? "Live web" : route === "rag" ? "Knowledge base" : "";
+  const labels = {
+    idle: [DEMO_PREVIEW ? "PREVIEW" : "STANDBY", "No sources yet", DEMO_PREVIEW ? "Sample data only · no live services" : "Ask to bring evidence into orbit."],
+    working: ["IN FLIGHT", "Following the signal", "Routing · retrieving · checking"],
+    verified: ["GROUNDED", `${count} ${count === 1 ? "source" : "sources"} in orbit`, `${routeLabel || "Evidence"} checked by the verifier.`],
+    "needs-review": ["NEEDS REVIEW", `${count} ${count === 1 ? "source" : "sources"} found`, "The evidence did not support a grounded answer."],
+  };
+  const [stateText, countText, caption] = labels[state] || labels.idle;
+  if (sceneState) sceneState.textContent = stateText;
+  if (sceneCount) sceneCount.textContent = countText;
+  if (sceneCaption) sceneCaption.textContent = caption;
+  evidenceScene?.setState({ state, route, sourceCount: count });
+}
+
 function startStatusTheatre() {
   setStatusLine("Waking the agent…");
+  updateEvidenceScene("working", "selecting", 0);
 }
 
 function stopStatusTheatre() {
@@ -266,13 +325,31 @@ async function submitQuery() {
   hideAnswer();
   startStatusTheatre();
   try {
-    const data = await requestJSON("/query", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ query }),
-      signal: controller.signal,
-    });
+    let data;
+    if (DEMO_PREVIEW) {
+      setStatusLine("Simulating a route through sample evidence…");
+      await new Promise(resolve => setTimeout(resolve, 620));
+      data = createDemoResponse(query);
+    } else {
+      data = await requestJSON("/query", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ query }),
+        signal: controller.signal,
+      });
+    }
     lastRun = { query, ...data };
+    if (DEMO_PREVIEW) {
+      demoQueryCount += 1;
+      demoSessionCount += 1;
+      demoTotalCost += Number(data.estimated_cost_usd) || 0;
+      demoTotalLatency += Number(data.latency_ms) || 0;
+      demoRouteCounts[data.route] = (demoRouteCounts[data.route] || 0) + 1;
+      DEMO_HISTORY.unshift({ query, route: data.route, estimated_cost_usd: data.estimated_cost_usd, latency_ms: data.latency_ms, created_at: new Date().toISOString(), grounded: false, failure_reason: data.failure_reason });
+      if (DEMO_HISTORY.length > 20) DEMO_HISTORY.pop();
+      DEMO_TREND.push({ created_at: new Date().toISOString(), estimated_cost_usd: data.estimated_cost_usd, grounded: false });
+      if (DEMO_TREND.length > 30) DEMO_TREND.shift();
+    }
     renderAnswer(data);
     animateFlow(data);
     document.getElementById("answer-panel").scrollIntoView({ behavior: "smooth", block: "start" });
@@ -301,6 +378,7 @@ function showRequestError(message, notify = true) {
   banner.textContent = message;
   banner.classList.remove("hidden");
   panel.classList.remove("hidden");
+  updateEvidenceScene("needs-review", "error", 0);
   if (notify) showToast(message, "error");
 }
 
@@ -312,6 +390,27 @@ function hideAnswer() {
   document.getElementById("error-banner").textContent = "";
   lastRun = null;
   resetFlow();
+  updateEvidenceScene("idle", DEMO_PREVIEW ? "preview" : "", 0);
+}
+
+function createDemoResponse(query) {
+  const route = /web|online|public|internet/i.test(query) ? "web_search" : "rag";
+  return {
+    previewOnly: true,
+    answer: `This is an illustrative response for “${query}”. In your local workspace, Veritas would retrieve real passages, draft an answer, then leave the final verdict to its source verifier.`,
+    route,
+    grounded: false,
+    failure_reason: "Synthetic preview only. No private documents, live search, or model verification were used.",
+    sources: [
+      { title: "Illustrative policy excerpt · synthetic", file: "sample-policy.txt", chunk_id: 0 },
+      { title: "Illustrative handbook excerpt · synthetic", file: "sample-handbook.txt", chunk_id: 1 },
+    ],
+    latency_ms: 680,
+    input_tokens: 84,
+    output_tokens: 43,
+    estimated_cost_usd: 0.0002,
+    retry_count: 0,
+  };
 }
 
 /* ── Example query chips ── */
@@ -352,6 +451,11 @@ async function loadKnowledgeStatus() {
   const indicator = document.getElementById("kb-indicator");
   const label = document.getElementById("kb-status-text");
   const dot = indicator.querySelector(".kb-dot");
+  if (DEMO_PREVIEW) {
+    label.textContent = "Sample workspace · synthetic preview";
+    indicator.classList.add("is-preview");
+    return;
+  }
   try {
     const status = await requestJSON("/api/status");
     if (!status.index_ready) {
@@ -438,9 +542,9 @@ function animateFlow(data) {
       // Previous step has finished — mark it done (green) so the trace reads
       // as a moving frontier, not just a spreading highlight.
       if (previousName) {
-        const prev = document.querySelector(`.flow-node[data-node="${prevName}"]`);
+        const prev = document.querySelector(`.flow-node[data-node="${previousName}"]`);
         if (prev) { prev.classList.remove("active"); prev.classList.add("done"); }
-        setStatusFor(prevName, "done");
+        setStatusFor(previousName, "done");
       }
     }, index * delay);
   }
@@ -489,7 +593,10 @@ function renderAnswer(d) {
 
   const badge = document.getElementById("verdict-badge");
   badge.className = "badge";
-  if (d.grounded) {
+  if (d.previewOnly) {
+    badge.classList.add("preview");
+    badge.textContent = "SIMULATED";
+  } else if (d.grounded) {
     badge.classList.add("grounded");
     badge.textContent = "GROUNDED";
   } else {
@@ -548,6 +655,7 @@ function renderAnswer(d) {
   document.getElementById("stat-input-tokens").textContent = d.input_tokens ?? "—";
   document.getElementById("stat-output-tokens").textContent = d.output_tokens ?? "—";
   document.getElementById("stat-cost").textContent = "$" + (Number(d.estimated_cost_usd) || 0).toFixed(6);
+  updateEvidenceScene(d.previewOnly ? "needs-review" : (d.grounded ? "verified" : "needs-review"), d.route, (d.sources || []).length);
 }
 
 function sourceLabel(source) {
@@ -585,6 +693,13 @@ async function loadHistory() {
   loading.classList.remove("hidden");
   empty.classList.add("hidden");
   body.classList.add("hidden");
+
+  if (DEMO_PREVIEW) {
+    loading.classList.add("hidden");
+    body.classList.remove("hidden");
+    renderHistory(DEMO_HISTORY);
+    return;
+  }
 
   try {
     const data = await requestJSON("/analytics/recent");
@@ -675,7 +790,15 @@ async function loadAnalytics() {
   body.classList.add("hidden");
 
   try {
-    const data = await requestJSON("/analytics");
+    const data = DEMO_PREVIEW ? {
+      total_queries: demoQueryCount,
+      grounding_success_rate_pct: demoQueryCount ? (demoGroundedCount / demoQueryCount) * 100 : 0,
+      avg_latency_ms: demoQueryCount ? demoTotalLatency / demoQueryCount : 0,
+      avg_estimated_cost_usd: demoQueryCount ? demoTotalCost / demoQueryCount : 0,
+      total_estimated_cost_usd: demoTotalCost,
+      route_counts: demoRouteCounts,
+      queries_this_session: demoSessionCount,
+    } : await requestJSON("/analytics");
     loading.classList.add("hidden");
     if (!(Number(data.total_queries) > 0)) {
       empty.classList.remove("hidden");
@@ -734,7 +857,7 @@ function easeOutQuad(t) { return t * (2 - t); }
 /* ── Trend chart ── */
 async function loadTrendChart() {
   try {
-    const data = await requestJSON("/analytics/trend");
+    const data = DEMO_PREVIEW ? DEMO_TREND : await requestJSON("/analytics/trend");
     trendCache = Array.isArray(data) ? data : [];
     renderTrendChart(trendCache);
   } catch (err) {
@@ -837,3 +960,361 @@ if ("ResizeObserver" in window) {
     }
   }).observe(trendChart);
 }
+
+/* ── Evidence Orbit: small, native WebGL scene with a safe CSS fallback ── */
+function createEvidenceScene() {
+  const canvas = document.getElementById("evidence-world");
+  const stage = document.getElementById("scene-stage");
+  const gl = canvas.getContext("webgl", { alpha: true, antialias: true, depth: true, powerPreference: "low-power" });
+  if (!gl) {
+    stage.classList.add("scene-fallback");
+    return null;
+  }
+
+  const vertexSource = `
+    attribute vec3 aPosition;
+    attribute vec3 aNormal;
+    uniform mat4 uProjection;
+    uniform mat4 uView;
+    uniform mat4 uModel;
+    varying vec3 vNormal;
+    varying vec3 vPosition;
+    void main() {
+      vec4 viewPosition = uView * uModel * vec4(aPosition, 1.0);
+      vPosition = viewPosition.xyz;
+      vNormal = normalize(mat3(uView * uModel) * aNormal);
+      gl_Position = uProjection * viewPosition;
+    }
+  `;
+  const fragmentSource = `
+    precision mediump float;
+    varying vec3 vNormal;
+    varying vec3 vPosition;
+    uniform vec3 uColor;
+    uniform float uGlow;
+    uniform float uGrid;
+    uniform float uOpacity;
+    void main() {
+      vec3 n = normalize(vNormal);
+      vec3 lightDir = normalize(vec3(-0.55, 0.82, 0.92));
+      vec3 viewDir = normalize(-vPosition);
+      float diffuse = max(dot(n, lightDir), 0.0);
+      float fresnel = pow(1.0 - max(dot(n, viewDir), 0.0), 2.15);
+      float specular = pow(max(dot(reflect(-lightDir, n), viewDir), 0.0), 34.0);
+      float longitude = abs(sin(atan(n.z, n.x) * 9.0));
+      float latitude = abs(sin(acos(clamp(n.y, -1.0, 1.0)) * 13.0));
+      float gridLine = 1.0 - smoothstep(0.012, 0.06, min(longitude, latitude));
+      vec3 ink = uColor * (0.20 + diffuse * 0.72);
+      ink += uColor * fresnel * 0.78;
+      ink += vec3(0.72, 0.93, 1.0) * specular * 0.65;
+      ink += uColor * gridLine * uGrid * 0.42;
+      gl_FragColor = vec4(ink * uGlow, uOpacity);
+    }
+  `;
+
+  function compileShader(type, source) {
+    const shader = gl.createShader(type);
+    gl.shaderSource(shader, source);
+    gl.compileShader(shader);
+    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+      gl.deleteShader(shader);
+      throw new Error("WebGL shader compilation failed.");
+    }
+    return shader;
+  }
+
+  let program;
+  try {
+    const vertexShader = compileShader(gl.VERTEX_SHADER, vertexSource);
+    const fragmentShader = compileShader(gl.FRAGMENT_SHADER, fragmentSource);
+    program = gl.createProgram();
+    gl.attachShader(program, vertexShader);
+    gl.attachShader(program, fragmentShader);
+    gl.linkProgram(program);
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error("WebGL program link failed.");
+  } catch (_) {
+    stage.classList.add("scene-fallback");
+    return null;
+  }
+
+  function sphereGeometry(latitudeBands = 24, longitudeBands = 36) {
+    const positions = [];
+    const normals = [];
+    const indices = [];
+    for (let lat = 0; lat <= latitudeBands; lat += 1) {
+      const theta = lat * Math.PI / latitudeBands;
+      const sinTheta = Math.sin(theta);
+      const cosTheta = Math.cos(theta);
+      for (let lon = 0; lon <= longitudeBands; lon += 1) {
+        const phi = lon * 2 * Math.PI / longitudeBands;
+        const x = Math.cos(phi) * sinTheta;
+        const y = cosTheta;
+        const z = Math.sin(phi) * sinTheta;
+        positions.push(x, y, z);
+        normals.push(x, y, z);
+      }
+    }
+    for (let lat = 0; lat < latitudeBands; lat += 1) {
+      for (let lon = 0; lon < longitudeBands; lon += 1) {
+        const first = lat * (longitudeBands + 1) + lon;
+        const second = first + longitudeBands + 1;
+        indices.push(first, second, first + 1, second, second + 1, first + 1);
+      }
+    }
+    return { positions, normals, indices };
+  }
+
+  function torusGeometry(majorSegments = 56, minorSegments = 10) {
+    const positions = [];
+    const normals = [];
+    const indices = [];
+    const radius = 0.92;
+    const tube = 0.012;
+    for (let major = 0; major <= majorSegments; major += 1) {
+      const u = major * 2 * Math.PI / majorSegments;
+      for (let minor = 0; minor <= minorSegments; minor += 1) {
+        const v = minor * 2 * Math.PI / minorSegments;
+        const nx = Math.cos(u) * Math.cos(v);
+        const ny = Math.sin(u) * Math.cos(v);
+        const nz = Math.sin(v);
+        positions.push((radius + tube * Math.cos(v)) * Math.cos(u), (radius + tube * Math.cos(v)) * Math.sin(u), tube * Math.sin(v));
+        normals.push(nx, ny, nz);
+      }
+    }
+    for (let major = 0; major < majorSegments; major += 1) {
+      for (let minor = 0; minor < minorSegments; minor += 1) {
+        const a = major * (minorSegments + 1) + minor;
+        const b = a + minorSegments + 1;
+        indices.push(a, b, a + 1, b, b + 1, a + 1);
+      }
+    }
+    return { positions, normals, indices };
+  }
+
+  function uploadGeometry(geometry) {
+    const positionBuffer = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, positionBuffer);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(geometry.positions), gl.STATIC_DRAW);
+    const normalBuffer = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, normalBuffer);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(geometry.normals), gl.STATIC_DRAW);
+    const indexBuffer = gl.createBuffer();
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, indexBuffer);
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(geometry.indices), gl.STATIC_DRAW);
+    return { positionBuffer, normalBuffer, indexBuffer, indexCount: geometry.indices.length };
+  }
+
+  function identity() {
+    return new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
+  }
+  function multiply(a, b) {
+    const out = new Float32Array(16);
+    for (let col = 0; col < 4; col += 1) {
+      for (let row = 0; row < 4; row += 1) {
+        out[col * 4 + row] = a[row] * b[col * 4] + a[4 + row] * b[col * 4 + 1] + a[8 + row] * b[col * 4 + 2] + a[12 + row] * b[col * 4 + 3];
+      }
+    }
+    return out;
+  }
+  function translation(x, y, z) {
+    const out = identity();
+    out[12] = x; out[13] = y; out[14] = z;
+    return out;
+  }
+  function scaling(x, y = x, z = x) {
+    const out = identity();
+    out[0] = x; out[5] = y; out[10] = z;
+    return out;
+  }
+  function rotationX(angle) {
+    const out = identity(); const c = Math.cos(angle); const s = Math.sin(angle);
+    out[5] = c; out[6] = s; out[9] = -s; out[10] = c;
+    return out;
+  }
+  function rotationY(angle) {
+    const out = identity(); const c = Math.cos(angle); const s = Math.sin(angle);
+    out[0] = c; out[2] = -s; out[8] = s; out[10] = c;
+    return out;
+  }
+  function rotationZ(angle) {
+    const out = identity(); const c = Math.cos(angle); const s = Math.sin(angle);
+    out[0] = c; out[1] = s; out[4] = -s; out[5] = c;
+    return out;
+  }
+  function perspective(fov, aspect, near, far) {
+    const f = 1 / Math.tan(fov / 2);
+    const nf = 1 / (near - far);
+    return new Float32Array([
+      f / aspect, 0, 0, 0,
+      0, f, 0, 0,
+      0, 0, (far + near) * nf, -1,
+      0, 0, 2 * far * near * nf, 0,
+    ]);
+  }
+  function transformPoint(matrix, point) {
+    return [
+      matrix[0] * point[0] + matrix[4] * point[1] + matrix[8] * point[2] + matrix[12],
+      matrix[1] * point[0] + matrix[5] * point[1] + matrix[9] * point[2] + matrix[13],
+      matrix[2] * point[0] + matrix[6] * point[1] + matrix[10] * point[2] + matrix[14],
+    ];
+  }
+  function hexColor(value) {
+    const hex = value.replace("#", "");
+    return [0, 2, 4].map(offset => parseInt(hex.slice(offset, offset + 2), 16) / 255);
+  }
+
+  const sphere = uploadGeometry(sphereGeometry());
+  const torus = uploadGeometry(torusGeometry());
+  const attributes = {
+    position: gl.getAttribLocation(program, "aPosition"),
+    normal: gl.getAttribLocation(program, "aNormal"),
+  };
+  const uniforms = {
+    projection: gl.getUniformLocation(program, "uProjection"),
+    view: gl.getUniformLocation(program, "uView"),
+    model: gl.getUniformLocation(program, "uModel"),
+    color: gl.getUniformLocation(program, "uColor"),
+    glow: gl.getUniformLocation(program, "uGlow"),
+    grid: gl.getUniformLocation(program, "uGrid"),
+    opacity: gl.getUniformLocation(program, "uOpacity"),
+  };
+  const view = translation(0, 0, -3.15);
+  const ringAngles = [
+    multiply(rotationZ(0.1), rotationX(1.05)),
+    multiply(rotationZ(0.38), rotationY(1.05)),
+    multiply(rotationZ(-0.52), multiply(rotationY(0.7), rotationX(1.25))),
+  ];
+  const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+  const stateColors = {
+    idle: ["#77F5D2", "#8A79FF", "#FFC16D"],
+    working: ["#7CF4FF", "#8A79FF", "#7CF4FF"],
+    verified: ["#78FFD7", "#5FE0C4", "#88C7FF"],
+    "needs-review": ["#FFBD73", "#FF7997", "#B490FF"],
+  };
+  const state = { mode: "idle", route: "", sourceCount: 0, pointerX: 0, pointerY: 0, visible: true, frame: 0, lastFrame: 0, startTime: performance.now() };
+
+  function resize() {
+    const bounds = stage.getBoundingClientRect();
+    const pixelRatio = Math.min(window.devicePixelRatio || 1, window.innerWidth < 600 ? 1.15 : 1.35);
+    const width = Math.max(1, Math.round(bounds.width * pixelRatio));
+    const height = Math.max(1, Math.round(bounds.height * pixelRatio));
+    if (canvas.width !== width || canvas.height !== height) {
+      canvas.width = width;
+      canvas.height = height;
+      gl.viewport(0, 0, width, height);
+      draw(performance.now());
+    }
+  }
+
+  function drawMesh(mesh, model, color, glow = 1, grid = 0, opacity = 1) {
+    gl.bindBuffer(gl.ARRAY_BUFFER, mesh.positionBuffer);
+    gl.enableVertexAttribArray(attributes.position);
+    gl.vertexAttribPointer(attributes.position, 3, gl.FLOAT, false, 0, 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, mesh.normalBuffer);
+    gl.enableVertexAttribArray(attributes.normal);
+    gl.vertexAttribPointer(attributes.normal, 3, gl.FLOAT, false, 0, 0);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, mesh.indexBuffer);
+    gl.uniformMatrix4fv(uniforms.model, false, model);
+    gl.uniform3fv(uniforms.color, hexColor(color));
+    gl.uniform1f(uniforms.glow, glow);
+    gl.uniform1f(uniforms.grid, grid);
+    gl.uniform1f(uniforms.opacity, opacity);
+    gl.drawElements(gl.TRIANGLES, mesh.indexCount, gl.UNSIGNED_SHORT, 0);
+  }
+
+  function draw(now) {
+    if (!canvas.width || !canvas.height) return;
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.useProgram(program);
+    gl.enable(gl.DEPTH_TEST);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    gl.uniformMatrix4fv(uniforms.projection, false, perspective(Math.PI / 3.15, canvas.width / canvas.height, 0.1, 40));
+    gl.uniformMatrix4fv(uniforms.view, false, view);
+
+    const motion = reduceMotion.matches ? 0 : (now - state.startTime) / 1000;
+    const base = multiply(rotationY(motion * 0.13 + state.pointerX * 0.22), rotationX(state.pointerY * 0.16));
+    const colors = stateColors[state.mode] || stateColors.idle;
+    const ringColors = state.route === "web_search" ? ["#FFC16D", colors[1], colors[0]] : colors;
+    ringAngles.forEach((angle, index) => {
+      drawMesh(torus, multiply(base, angle), ringColors[index], state.mode === "working" ? 1.45 : 1.05, 0, 0.82);
+    });
+    const sphereRotation = multiply(base, rotationY(motion * 0.23));
+    drawMesh(sphere, multiply(sphereRotation, scaling(0.64)), state.mode === "working" ? "#537CFF" : "#4F68CC", 1.12, 1, 0.93);
+    drawMesh(sphere, multiply(multiply(sphereRotation, translation(0, 0, 0.64)), scaling(0.12)), colors[0], 1.55, 0, 0.95);
+
+    const displayCount = state.sourceCount > 0 ? Math.min(state.sourceCount, 8) : state.mode === "idle" ? 4 : 0;
+    for (let index = 0; index < displayCount; index += 1) {
+      const angle = motion * (state.mode === "working" ? 0.65 : 0.25) + index * Math.PI * 2 / displayCount;
+      const orbitIndex = index % ringAngles.length;
+      const local = [Math.cos(angle) * 0.92, Math.sin(angle) * 0.92, 0];
+      const orbitPosition = transformPoint(multiply(base, ringAngles[orbitIndex]), local);
+      const nodeSize = index === 0 ? 0.053 : 0.034;
+      const nodeModel = multiply(translation(...orbitPosition), scaling(nodeSize));
+      const nodeColor = state.mode === "needs-review" && index === 0 ? "#FF8199" : colors[index % colors.length];
+      drawMesh(sphere, nodeModel, nodeColor, 1.65, 0, 0.98);
+    }
+  }
+
+  function animate(now) {
+    if (document.hidden || !state.visible) {
+      state.frame = 0;
+      return;
+    }
+    if (reduceMotion.matches) {
+      draw(now);
+      state.frame = 0;
+      return;
+    }
+    if (now - state.lastFrame >= 1000 / 30) {
+      draw(now);
+      state.lastFrame = now;
+    }
+    state.frame = requestAnimationFrame(animate);
+  }
+  function start() {
+    if (!state.frame && !reduceMotion.matches && !document.hidden && state.visible) state.frame = requestAnimationFrame(animate);
+    else if (reduceMotion.matches) draw(performance.now());
+  }
+
+  stage.addEventListener("pointermove", event => {
+    if (reduceMotion.matches) return;
+    const bounds = stage.getBoundingClientRect();
+    state.pointerX = Math.max(-1, Math.min(1, ((event.clientX - bounds.left) / bounds.width) * 2 - 1));
+    state.pointerY = Math.max(-1, Math.min(1, ((event.clientY - bounds.top) / bounds.height) * 2 - 1));
+  }, { passive: true });
+  stage.addEventListener("pointerleave", () => { state.pointerX = 0; state.pointerY = 0; }, { passive: true });
+  document.addEventListener("visibilitychange", start);
+  reduceMotion.addEventListener?.("change", start);
+  if ("ResizeObserver" in window) new ResizeObserver(resize).observe(stage);
+  else window.addEventListener("resize", resize, { passive: true });
+  if ("IntersectionObserver" in window) {
+    new IntersectionObserver(entries => {
+      state.visible = Boolean(entries[0]?.isIntersecting);
+      if (state.visible) start(); else if (state.frame) cancelAnimationFrame(state.frame);
+      if (!state.visible) state.frame = 0;
+    }, { threshold: 0.05 }).observe(stage);
+  }
+  canvas.addEventListener("webglcontextlost", event => {
+    event.preventDefault();
+    if (state.frame) cancelAnimationFrame(state.frame);
+    state.frame = 0;
+    stage.classList.add("scene-fallback");
+  });
+  stage.classList.add("scene-live");
+  resize();
+  start();
+
+  return {
+    setState(next) {
+      state.mode = next.state === "verified" ? "verified" : next.state === "needs-review" ? "needs-review" : next.state === "working" ? "working" : "idle";
+      state.route = next.route || "";
+      state.sourceCount = Math.max(0, Number(next.sourceCount) || 0);
+      if (reduceMotion.matches) draw(performance.now());
+    },
+  };
+}
+
+evidenceScene = createEvidenceScene();
+updateEvidenceScene("idle", DEMO_PREVIEW ? "preview" : "", 0);
+initializeWorkspace();

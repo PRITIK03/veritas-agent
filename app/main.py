@@ -133,6 +133,8 @@ async def security_headers(request: Request, call_next):
             return JSONResponse(status_code=400, content={"detail": "Invalid content length."})
 
     response = await call_next(request)
+    if request.url.path == "/query" or request.url.path == "/api/session" or request.url.path.startswith("/analytics"):
+        response.headers.setdefault("Cache-Control", "no-store")
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
     response.headers.setdefault("X-Frame-Options", "DENY")
     response.headers.setdefault("Referrer-Policy", "no-referrer")

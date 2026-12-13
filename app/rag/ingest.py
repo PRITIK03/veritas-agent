@@ -34,7 +34,7 @@ def chunk_text(text, chunk_size=CHUNK_SIZE, overlap=CHUNK_OVERLAP):
 
 def build_index():
     os.makedirs(INDEX_DIR, exist_ok=True)
-    model = SentenceTransformer(settings.EMBEDDING_MODEL)
+    model = SentenceTransformer(settings.EMBEDDING_MODEL_PATH)
 
     all_chunks, all_sources = [], []
     indexed_files = 0

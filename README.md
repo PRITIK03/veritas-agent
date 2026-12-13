@@ -63,6 +63,8 @@ docker-compose.yml  Local app and PostgreSQL development stack
 
 The local `/docs` API explorer is available in development. It is disabled when `APP_ENV=production`.
 
+For a UI-only walkthrough with sample interactions and analytics, open `http://localhost:8000/?preview=1`. The preview is visibly marked synthetic and does not call the model, web search, document index, or history endpoints. Remove `?preview=1` to use the configured local workspace.
+
 ## Local Docker development
 
 Copy `.env.example` to `.env`, set the provider keys and a PostgreSQL password, then run:
@@ -75,7 +77,7 @@ The UI is exposed at `127.0.0.1:8000`; the container listens on 8080. The compos
 
 ## Production configuration
 
-Set `APP_ENV=production` and configure secrets through the hosting platform, not a committed file. Production startup fails if the shared workspace key is missing or shorter than 32 characters, or if disk response caching is enabled.
+Set `APP_ENV=production` and configure secrets through the hosting platform, not a committed file. Production startup fails if the shared workspace key is missing or shorter than 32 characters, the Gemini key or PostgreSQL password is missing, disk response caching is enabled, or PostgreSQL TLS is not required.
 
 ```text
 VERITAS_API_KEY=<at least 32 random characters>
