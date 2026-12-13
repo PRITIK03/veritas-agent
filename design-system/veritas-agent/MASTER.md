@@ -26,13 +26,13 @@ Auto chooses a source. Documents and Web tell the backend to retrieve only from 
 - **Source row:** render untrusted source titles as text. Validate URL schemes and open external links with `noopener noreferrer`.
 - **Execution trace:** router → retrieval → verifier → answer. Show retries explicitly and preserve failed states.
 - **Verdict:** grounded and needs-review states have distinct labels, colors, and shapes. Errors must never resemble success.
-- **History:** rows expand by click, Enter, or Space and expose state through `aria-expanded`.
-- **Analytics:** show summary values, verification rate, route split, and one responsive trend chart. State when costs are estimates.
+- **History:** let people search recent questions, filter by verdict and expand rows with a click, Enter or Space. Expose state through `aria-expanded`. Opening a question in Ask restores its source and waits for submission.
+- **Analytics:** show summary values, verification rate, route split, and one responsive trend chart. Show the last 10 or 30 runs and distinguish verdicts by shape and color. Allow pointer, touch and keyboard inspection of estimated costs.
 - **Authentication:** exchange the workspace key for a short-lived `HttpOnly`, `SameSite=Strict` session. Never place server keys in browser code or persistent page storage.
 
 ## Motion, 3D, and accessibility
 
-The WebGL sculpture responds to source selection and search activity. Support drag, pause, manual shape changes, reduced motion, and a 2D canvas fallback. Keep the evidence readable independently of the animation.
+Use one WebGL canvas across views. The sculpture in Ask changes shape with source selection and responds to search activity. It expands into a dialog. History has a cyan and pink coil, and Analytics has a lime and blue wave. Support drag, pause, manual shape changes, reduced motion, and a 2D canvas fallback. Keep the evidence readable independently of the animation.
 
 Provide correct tab and panel relationships, visible focus, accessible names, and keyboard operation. Keep the full layout useful at 320px and prevent horizontal overflow. Ensure the header never covers focused controls. Check contrast against the actual rendered surfaces, including translucent and gradient backgrounds.
 

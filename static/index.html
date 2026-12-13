@@ -8,16 +8,16 @@
   <meta name="description" content="Trace questions from source to verdict in Veritas, an evidence-first knowledge workspace.">
   <meta name="theme-color" content="#100f11">
   <title>Veritas — Evidence in motion</title>
-  <link rel="icon" href="/static/favicon.svg?v=silk-5" type="image/svg+xml">
+  <link rel="icon" href="/static/favicon.svg?v=prism-2" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/static/style.css?v=silk-5">
+  <link rel="stylesheet" href="/static/style.css?v=prism-2">
 </head>
 <body class="auth-locked">
   <div class="app" id="workspace" inert aria-hidden="true">
     <header class="topbar">
-      <a class="brand" href="#top" aria-label="Veritas home"><img src="/static/favicon.svg?v=silk-5" width="36" height="33" alt="">Veritas</a>
+      <a class="brand" href="#top" aria-label="Veritas home"><img src="/static/favicon.svg?v=prism-2" width="36" height="33" alt="">Veritas</a>
       <nav class="tabs" role="tablist" aria-label="Workspace">
         <button class="tab active" id="tab-ask" data-tab="ask" role="tab" aria-controls="panel-ask" aria-selected="true" type="button"><svg viewBox="0 0 24 24" class="icon" aria-hidden="true"><path d="M5 5h14v11H9l-4 4zM9 9h6M9 12h4"/></svg>Ask</button>
         <button class="tab" id="tab-history" data-tab="history" role="tab" aria-controls="panel-history" aria-selected="false" type="button"><svg viewBox="0 0 24 24" class="icon" aria-hidden="true"><path d="M3 11a9 9 0 1 1 2 7M3 5v6h6M12 7v5l3 2"/></svg>History</button>
@@ -46,6 +46,7 @@
               <div class="scene-controls">
                 <button class="icon-btn" id="motion" type="button" aria-label="Pause animation"><svg viewBox="0 0 24 24" class="icon pause" aria-hidden="true"><path d="M9 6v12m6-12v12"/></svg><svg viewBox="0 0 24 24" class="icon play" aria-hidden="true"><path d="M7 4v16l12-8z"/></svg></button>
                 <button class="icon-btn" id="reshape" type="button" aria-label="Change shape" title="Change shape"><svg viewBox="0 0 24 24" class="icon" aria-hidden="true"><path d="M3 7h3c5 0 6 10 11 10h4m-3-3 3 3-3 3M3 17h3c2 0 3-1 4-2.5M14 9.5C15 8 16 7 18 7h3m-3-3 3 3-3 3"/></svg></button>
+                <button class="icon-btn" id="expand-art" type="button" title="Expand artwork" aria-label="Expand artwork"><svg viewBox="0 0 24 24" class="icon" aria-hidden="true"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m6 0h5v-5"/></svg></button>
                 <span id="scene-state" role="status">Drag to rotate</span>
               </div>
             </section>
@@ -128,16 +129,37 @@
 
       <section class="tab-panel" data-tab="history" role="tabpanel" id="panel-history" aria-labelledby="tab-history" aria-hidden="true" tabindex="0">
         <div class="history-container">
-          <header class="page-heading"><div><h1 class="page-title">Recent questions</h1></div><p>Select a question to see its verdict.</p></header>
+          <header class="page-heading">
+            <div class="page-copy">
+              <h1 class="page-title">Question <em>history</em><span>.</span></h1>
+              <p id="history-summary" role="status">Revisit a question or refine it in Ask.</p>
+            </div>
+          </header>
           <div id="history-loading" class="loading">Loading history…</div>
           <div id="history-empty" class="empty hidden"><svg class="empty-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M5.7 8.2c2.1 1.2 3.7 1.4 6.3 1.4s4.3-.2 6.3-1.4M5.7 15.8c2.1-1.2 3.7-1.4 6.3-1.4s4.3.2 6.3 1.4"/></svg><span class="empty-msg">No questions yet. Ask Veritas something first.</span></div>
-          <div id="history-body" class="hidden"><div id="history-table" class="history-table"></div></div>
+          <div id="history-body" class="hidden">
+            <div class="history-tools">
+              <label class="history-search"><svg viewBox="0 0 24 24" class="icon" aria-hidden="true"><path d="M17 10.5a6.5 6.5 0 1 1-13 0 6.5 6.5 0 0 1 13 0Zm-2 5L21 21"/></svg><input type="search" id="history-search" aria-label="Search recent questions" placeholder="Search recent questions" autocomplete="off"></label>
+              <div class="switches" role="group" aria-label="Filter by verdict">
+                <button type="button" data-verdict="all" aria-pressed="true">All</button>
+                <button type="button" data-verdict="grounded" aria-pressed="false">Grounded</button>
+                <button type="button" data-verdict="review" aria-pressed="false">Needs review</button>
+              </div>
+            </div>
+            <div id="history-table" class="history-table"></div>
+            <div id="no-match" class="empty hidden">No matching questions.<button type="button" id="clear-filter">Clear filters</button></div>
+          </div>
         </div>
       </section>
 
       <section class="tab-panel" data-tab="analytics" role="tabpanel" id="panel-analytics" aria-labelledby="tab-analytics" aria-hidden="true" tabindex="0">
         <div class="analytics-container">
-          <header class="page-heading"><div><h1 class="page-title">Query analytics</h1></div><p>Costs are estimates unless provider usage is available.</p></header>
+          <header class="page-heading">
+            <div class="page-copy">
+              <h1 class="page-title">Query <em>analytics</em><span>.</span></h1>
+              <p>Explore verification, response times and estimated costs.</p>
+            </div>
+          </header>
           <div id="analytics-loading" class="loading">Loading analytics…</div>
           <div id="analytics-empty" class="empty hidden"><svg class="empty-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M5.7 8.2c2.1 1.2 3.7 1.4 6.3 1.4s4.3-.2 6.3-1.4M5.7 15.8c2.1-1.2 3.7-1.4 6.3-1.4s4.3.2 6.3 1.4"/></svg><span class="empty-msg">No analytics yet. Run your first question.</span></div>
           <div id="analytics-body" class="hidden">
@@ -148,9 +170,36 @@
               <div class="metric-card"><div class="metric-num" id="a-cost">$0.00</div><div class="metric-label">Average estimated cost</div></div>
               <div class="metric-card"><div class="metric-num" id="a-total-cost">$0.00</div><div class="metric-label">Total estimated cost</div></div>
             </div>
-            <section class="section-block"><div class="section-head"><h2 class="section-title">Verification rate</h2><span class="section-context">EVIDENCE CHECK</span></div><div class="verification-summary"><span class="section-pct" id="a-rate-pct">0%</span><p class="gauge-note">of recorded answers were supported by their retrieved sources.</p></div></section>
-            <section class="section-block"><div class="section-head"><h2 class="section-title">Route split</h2><span class="section-context">DOCUMENTS / WEB</span></div><div class="seg-bar" role="img" aria-label="Route split between documents and web search"><div class="seg-fill rag" id="a-rag-bar"></div><div class="seg-fill web" id="a-web-bar"></div><div class="seg-pad"></div></div><div class="split-legend"><span class="legend-item"><span class="legend-dot rag" aria-hidden="true"></span>Documents&nbsp;<strong id="a-rag-val">0</strong></span><span class="legend-item"><span class="legend-dot web" aria-hidden="true"></span>Web&nbsp;<strong id="a-web-val">0</strong></span></div></section>
-            <section class="section-block chart-block"><div class="section-head"><h2 class="section-title">Cost &amp; verification over time</h2><span class="section-context">LAST 30 RUNS</span></div><div class="chart-wrap"><div id="trend-chart" class="trend-chart" role="img" aria-label="Cost and grounding trend for recent queries"></div></div><div class="chart-legend"><span class="legend-item"><span class="legend-dot grounded" aria-hidden="true"></span>Grounded</span><span class="legend-item"><span class="legend-dot unverified" aria-hidden="true"></span>Needs review</span></div></section>
+            <div class="insights">
+              <section class="chart-block">
+                <div class="section-head">
+                  <h2>Cost per question</h2>
+                  <div class="switches" role="group" aria-label="Chart range">
+                    <button type="button" data-range="10" aria-pressed="false">Last 10</button>
+                    <button type="button" data-range="30" aria-pressed="true">Last 30</button>
+                  </div>
+                </div>
+                <div id="trend-chart" class="trend-chart"></div>
+                <div class="chart-footer">
+                  <output id="point-detail" aria-live="polite"></output>
+                  <div class="chart-nav">
+                    <button class="icon-btn" type="button" id="prev-point" aria-label="Previous question"><svg viewBox="0 0 24 24" class="icon" aria-hidden="true"><path d="m14 6-6 6 6 6"/></svg></button>
+                    <button class="icon-btn" type="button" id="next-point" aria-label="Next question"><svg viewBox="0 0 24 24" class="icon" aria-hidden="true"><path d="m10 6 6 6-6 6"/></svg></button>
+                  </div>
+                </div>
+              </section>
+              <div class="breakdown">
+                <section>
+                  <h2>Verification rate</h2>
+                  <div class="verification-summary"><span class="section-pct" id="a-rate-pct">0%</span><p>of answers supported by their sources</p></div>
+                </section>
+                <section>
+                  <h2>Sources used</h2>
+                  <div class="seg-bar" aria-hidden="true"><div class="seg-fill rag" id="a-rag-bar"></div><div class="seg-fill web" id="a-web-bar"></div></div>
+                  <div class="split-legend"><span>Documents <strong id="a-rag-val">0</strong></span><span>Web <strong id="a-web-val">0</strong></span></div>
+                </section>
+              </div>
+            </div>
           </div>
         </div>
       </section>
@@ -159,7 +208,7 @@
 
   <main id="auth-screen" class="auth-screen">
     <section class="auth-card" aria-labelledby="auth-title" aria-describedby="auth-copy">
-      <img class="auth-mark" src="/static/favicon.svg?v=silk-5" alt="">
+      <img class="auth-mark" src="/static/favicon.svg?v=prism-2" alt="">
       <h1 id="auth-title">Unlock <em>Veritas</em><span>.</span></h1>
       <p class="auth-copy" id="auth-copy">Enter your workspace key to search documents and review previous answers.</p>
       <form id="auth-form" method="post" autocomplete="off">
@@ -171,8 +220,11 @@
       <a class="try-demo" href="/?preview=1">Explore with sample data</a>
     </section>
   </main>
+  <dialog id="gallery" aria-label="Interactive artwork">
+    <button id="close-art" class="icon-btn" aria-label="Close artwork" type="button"><svg viewBox="0 0 24 24" class="icon" aria-hidden="true"><path d="M5 5l14 14M5 19 19 5"/></svg></button>
+  </dialog>
   <div id="toast-container" aria-live="polite"></div>
-  <script src="/static/sculpture.js?v=silk-5"></script>
-  <script src="/static/app.js?v=silk-5"></script>
+  <script src="/static/sculpture.js?v=prism-2"></script>
+  <script src="/static/app.js?v=prism-2"></script>
 </body>
 </html>

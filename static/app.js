@@ -8,32 +8,63 @@ let trendCache = []; // last /analytics/trend payload, feeds the analytics chart
 let flowTimers = [];
 let authRequired = false;
 let evidenceScene = null;
-let demoQueryCount = 12;
+// Seed the preview from one chronological series, shared by History and Analytics.
+const demoQuestions = [
+  "Can a project owner transfer a workspace?",
+  "Which browsers support passkeys?",
+  "When did the travel allowance change?",
+  "How do I request a replacement laptop?",
+  "What are the core hours for remote work?",
+  "Where can I find public holiday calendars?",
+  "Which plans include priority support?",
+  "How do I export a calendar?",
+  "When do I need to submit expenses?",
+  "What is the difference between UTC and GMT?",
+  "How much storage is included in paid plans?",
+  "What belongs in an incident handoff?",
+];
+const DEMO_TREND = demoQuestions.map((query, i) => ({
+  query,
+  route: [1,2,5,7,9].includes(i) ? "web_search" : "rag",
+  created_at: new Date(Date.now() - ((demoQuestions.length-1-i)*3 + 1)*3600000).toISOString(),
+  latency_ms: [822,1402,1115,1248,957,1630,921,1500,902,1670,850,824][i],
+  estimated_cost_usd: [20,30,40,25,35,30,45,25,35,20,25,30][i]/100000,
+  grounded: i !== 2 && i !== 6,
+  failure_reason: i === 2 || i === 6 ? "In this example the sources did not confirm the answer." : null,
+}));
+const DEMO_HISTORY = [...DEMO_TREND].reverse();
+let demoQueryCount = DEMO_TREND.length;
 let demoSessionCount = 0;
-const demoGroundedCount = 10;
-let demoTotalCost = 0.0036;
-let demoTotalLatency = 1180 * demoQueryCount;
-const demoRouteCounts = { rag: 7, web_search: 5 };
+const demoGroundedCount = DEMO_TREND.filter(entry => entry.grounded).length;
+let demoTotalCost = DEMO_TREND.reduce((sum,entry) => sum+entry.estimated_cost_usd,0);
+let demoTotalLatency = DEMO_TREND.reduce((sum,entry) => sum+entry.latency_ms,0);
+const demoRouteCounts = {rag:0,web_search:0};
+DEMO_TREND.forEach(entry => demoRouteCounts[entry.route]++);
 
-const DEMO_TREND = [
-  { created_at: "2026-12-01T10:00:00Z", estimated_cost_usd: 0.00020, grounded: true },
-  { created_at: "2026-12-02T10:00:00Z", estimated_cost_usd: 0.00030, grounded: true },
-  { created_at: "2026-12-03T10:00:00Z", estimated_cost_usd: 0.00040, grounded: false },
-  { created_at: "2026-12-04T10:00:00Z", estimated_cost_usd: 0.00025, grounded: true },
-  { created_at: "2026-12-05T10:00:00Z", estimated_cost_usd: 0.00035, grounded: true },
-  { created_at: "2026-12-06T10:00:00Z", estimated_cost_usd: 0.00030, grounded: true },
-  { created_at: "2026-12-07T10:00:00Z", estimated_cost_usd: 0.00045, grounded: false },
-  { created_at: "2026-12-08T10:00:00Z", estimated_cost_usd: 0.00025, grounded: true },
-  { created_at: "2026-12-09T10:00:00Z", estimated_cost_usd: 0.00035, grounded: true },
-  { created_at: "2026-12-10T10:00:00Z", estimated_cost_usd: 0.00020, grounded: true },
-  { created_at: "2026-12-11T10:00:00Z", estimated_cost_usd: 0.00025, grounded: true },
-  { created_at: "2026-12-12T10:00:00Z", estimated_cost_usd: 0.00030, grounded: true },
-];
+const stage = document.getElementById("scene-stage");
+const gallery = document.getElementById("gallery");
 
-const DEMO_HISTORY = [
-  { query: "What belongs in an incident handoff?", route: "rag", estimated_cost_usd: 0.00021, latency_ms: 824, created_at: "2026-12-12T14:20:00Z", grounded: true },
-  { query: "Summarize the sample travel policy.", route: "web_search", estimated_cost_usd: 0.00034, latency_ms: 1420, created_at: "2026-12-12T13:42:00Z", grounded: false, failure_reason: "Synthetic preview record; no live verification occurred." },
-];
+function positionArt() {
+  const tab = document.querySelector(".tab.active").dataset.tab;
+  const locked = document.body.classList.contains("auth-locked");
+  if (locked && gallery.open) gallery.close();
+  document.documentElement.dataset.page = locked ? "ask" : tab;
+  if (locked) document.getElementById("auth-screen").append(stage);
+  else if (tab === "ask") document.querySelector(".work").before(stage);
+  else document.querySelector(`#panel-${tab} .page-heading`).append(stage);
+  evidenceScene?.setPage(locked ? "ask" : tab);
+}
+
+document.getElementById("expand-art").addEventListener("click", () => {
+  gallery.append(stage);
+  gallery.showModal();
+  evidenceScene?.setPage("ask");
+});
+document.getElementById("close-art").onclick = () => gallery.close();
+gallery.onclose = () => {
+  positionArt();
+  document.getElementById("expand-art").focus({preventScroll:true});
+};
 
 const tabs = document.querySelectorAll(".tab");
 const panels = document.querySelectorAll(".tab-panel");
@@ -52,6 +83,7 @@ tabs.forEach(btn => {
     btn.classList.add("active");
     btn.setAttribute("aria-selected", "true");
     const tab = btn.dataset.tab;
+    positionArt();
     window.scrollTo({top: 0, behavior: "instant"});
 
     if (tab === "analytics") loadAnalytics();
@@ -95,7 +127,7 @@ function lockWorkspace(message = "") {
   workspace.inert = true;
   workspace.setAttribute("aria-hidden", "true");
   document.getElementById("auth-screen").classList.remove("hidden");
-  document.getElementById("auth-screen").append(document.getElementById("scene-stage"));
+  positionArt();
   document.getElementById("session-lock").classList.add("hidden");
   const error = document.getElementById("auth-error");
   error.textContent = message;
@@ -105,7 +137,7 @@ function lockWorkspace(message = "") {
 
 function unlockWorkspace() {
   document.body.classList.remove("auth-locked");
-  document.querySelector(".work").before(document.getElementById("scene-stage"));
+  positionArt();
   document.getElementById("auth-screen").classList.add("hidden");
   const workspace = document.getElementById("workspace");
   workspace.inert = false;
@@ -209,7 +241,6 @@ document.getElementById("theme-toggle").addEventListener("click", () => {
     try { localStorage.setItem("veritas-theme", "dark"); } catch (_) { /* Theme remains active for this page. */ }
   }
   syncThemeControl();
-  renderTrendChart(trendCache);
 });
 
 initTheme();
@@ -242,6 +273,7 @@ function showToast(message, type = "info") {
 
 function setLoading(on) {
   scope.disabled = on;
+  document.querySelectorAll(".reuse").forEach(button => button.disabled = on);
   const submit = document.getElementById("submit-btn");
   submit.disabled = on;
   submit.firstChild.textContent = on ? "Searching…" : "Ask ";
@@ -289,6 +321,12 @@ async function submitQuery() {
   const input = document.getElementById("query-input");
   const query = input.value.trim();
   const queryError = document.getElementById("query-error");
+  if (query.length > input.maxLength) {
+    queryError.textContent = `Shorten this question to ${input.maxLength} characters.`;
+    queryError.classList.remove("hidden");
+    input.focus();
+    return;
+  }
   if (!query) {
     queryError.textContent = "Write a question before running verification.";
     queryError.classList.remove("hidden");
@@ -334,6 +372,8 @@ async function submitQuery() {
       DEMO_TREND.push({ created_at: new Date().toISOString(), estimated_cost_usd: data.estimated_cost_usd, grounded: false });
       if (DEMO_TREND.length > 30) DEMO_TREND.shift();
     }
+    if (DEMO_PREVIEW && document.getElementById("tab-history").classList.contains("active")) loadHistory();
+    if (DEMO_PREVIEW && document.getElementById("tab-analytics").classList.contains("active")) loadAnalytics();
     renderAnswer(data);
     animateFlow(data);
     if (document.getElementById("panel-ask").classList.contains("active")) {
@@ -379,6 +419,15 @@ function hideAnswer() {
 function createDemoResponse(query) {
   const route = scope.value === "auto" ? (/web|online|public|internet/i.test(query) ? "web_search" : "rag") : scope.value;
   const examples = [
+    [/transfer a workspace/i, "In the sample workspace, an owner can transfer ownership to an existing administrator. The new owner must accept the invitation.", "Workspace roles", "Ownership transfers"],
+    [/support passkeys/i, "The sample sign-in guide lists Chrome, Edge, Firefox and Safari. Availability also depends on the device and operating system.", "Sign-in guide", "Device compatibility"],
+    [/travel allowance/i, "The sample travel policy lists the allowance but leaves out its effective date. The change date cannot be confirmed from this source.", "Travel policy"],
+    [/replacement laptop/i, "In this sample handbook, open an equipment request, include the asset number and describe the problem. IT will arrange the exchange.", "Equipment requests", "Device returns"],
+    [/holiday calendars/i, "In the sample directory, choose your region under Time off and open Public holidays. You can subscribe to the calendar from there.", "Time off directory", "Regional calendars"],
+    [/priority support/i, "The sample pricing page mentions priority support without specifying which plans qualify. Check with the account team before relying on it.", "Plan comparison"],
+    [/export a calendar/i, "In the sample calendar app, open Settings, choose a calendar and select Export to download an .ics file.", "Calendar guide", "Export options"],
+    [/UTC and GMT/i, "UTC is a time standard. GMT is a time zone with a UTC offset of zero. Their clocks show the same time.", "Time zone glossary"],
+    [/incident handoff/i, "The sample checklist calls for a short impact summary, the current owner, recent actions and the next update time. Include a link to the incident log.", "Incident checklist", "Shift handoff guide"],
     [/remote|core hours/i, "In this sample handbook, remote teams share four hours of overlap, from 11 am to 3 pm in the team’s time zone. The rest of the workday is flexible.", "Team handbook", "Working hours"],
     [/expense|reimburse/i, "The example policy gives you 30 days from the purchase date to file a claim. Attach an itemized receipt and select your project before submitting.", "Expense policy", "Receipt checklist"],
     [/storage|paid plan/i, "The sample Plus plan includes 100 GB per workspace. The Pro plan includes 1 TB. Both plans share storage across all members.", "Plan comparison", "Storage limits"],
@@ -692,6 +741,7 @@ async function copyToClipboard(text, btn) {
 /* ── History ── */
 async function loadHistory() {
   const loading = document.getElementById("history-loading");
+  document.getElementById("history-summary").textContent = "Revisit a question or refine it in Ask.";
   const empty = document.getElementById("history-empty");
   const body = document.getElementById("history-body");
   loading.classList.remove("hidden");
@@ -701,7 +751,8 @@ async function loadHistory() {
   if (DEMO_PREVIEW) {
     loading.classList.add("hidden");
     body.classList.remove("hidden");
-    renderHistory(DEMO_HISTORY);
+    recent = DEMO_HISTORY;
+    filterHistory();
     return;
   }
 
@@ -713,7 +764,8 @@ async function loadHistory() {
       return;
     }
     body.classList.remove("hidden");
-    renderHistory(data);
+    recent = data;
+    filterHistory();
   } catch (err) {
     loading.classList.add("hidden");
     empty.classList.remove("hidden");
@@ -722,65 +774,95 @@ async function loadHistory() {
   }
 }
 
+let recent = [];
+let verdict = "all";
+const search = document.getElementById("history-search");
+const verdictButtons = document.querySelectorAll("[data-verdict]");
+
+function filterHistory() {
+  const term = search.value.trim().toLocaleLowerCase();
+  const matches = recent.filter(entry =>
+    (verdict === "all" || entry.grounded === (verdict === "grounded")) &&
+    (entry.query || "").toLocaleLowerCase().includes(term)
+  );
+  verdictButtons.forEach(button => button.setAttribute("aria-pressed",String(button.dataset.verdict === verdict)));
+  document.getElementById("no-match").classList.toggle("hidden",matches.length !== 0);
+  document.getElementById("history-summary").textContent = matches.length === recent.length
+    ? `${recent.length} recent ${recent.length === 1 ? "question" : "questions"} · Select one to see details.`
+    : `${matches.length} of ${recent.length} recent questions`;
+  renderHistory(matches);
+}
+search.addEventListener("input", filterHistory);
+verdictButtons.forEach(button => button.onclick = () => {
+  verdict = button.dataset.verdict;
+  evidenceScene?.pulse();
+  filterHistory();
+});
+document.getElementById("clear-filter").onclick = () => {
+  search.value = "";
+  verdict = "all";
+  filterHistory();
+  search.focus();
+};
+
 function renderHistory(rows) {
   const container = document.getElementById("history-table");
   container.replaceChildren();
+  function part(tag, cls, text) {
+    const el = document.createElement(tag);
+    el.className = cls;
+    if (text != null) el.textContent = text;
+    return el;
+  }
   rows.forEach((entry, index) => {
-    const row = document.createElement("article");
-    row.className = "history-row";
-    row.tabIndex = 0;
-    row.setAttribute("role", "button");
-    row.setAttribute("aria-expanded", "false");
-    row.style.animationDelay = `${Math.min(index * 45, 360)}ms`;
-    row.classList.add("row-in");
-
-    const main = document.createElement("div");
-    main.className = "history-main";
-    const query = document.createElement("div");
-    query.className = "history-query";
-    query.title = entry.query || "";
-    query.textContent = entry.query || "(empty question)";
-    const route = document.createElement("div");
-    route.className = "history-route";
-    route.textContent = entry.route === "web_search" ? "Web" : "Documents";
-    const cost = document.createElement("div");
-    cost.className = "history-cost";
-    cost.textContent = `$${(Number(entry.estimated_cost_usd) || 0).toFixed(6)}`;
-    const latency = document.createElement("div");
-    latency.className = "history-latency";
-    latency.textContent = `${Number(entry.latency_ms) || 0} ms`;
-    main.append(query, route, cost, latency);
-
-    const detail = document.createElement("div");
-    detail.className = "history-detail";
-    const time = document.createElement("time");
+    const row = part("article","history-row");
+    row.style.setProperty("--row-delay", `${Math.min(index * 44, 260)}ms`);
+    const main = part("button","history-main");
+    main.type = "button";
+    main.setAttribute("aria-expanded","false");
+    main.setAttribute("aria-controls",`details-${index}`);
+    const web = entry.route === "web_search";
+    const route = part("span",web ? "history-route web" : "history-route docs",web ? "Web" : "Documents");
+    const query = part("span","history-query",entry.query || "(empty question)");
+    const badge = part("span",entry.grounded ? "badge grounded" : "badge unverified",entry.grounded ? "Grounded" : "Needs review");
     const date = new Date(entry.created_at);
-    if (!Number.isNaN(date.getTime())) time.dateTime = date.toISOString();
-    time.textContent = Number.isNaN(date.getTime()) ? "Date unavailable" : date.toLocaleString();
-    const badge = document.createElement("span");
-    badge.className = `badge ${entry.grounded ? "grounded" : "unverified"}`;
-    badge.textContent = entry.grounded ? "Grounded" : "Needs review";
-    detail.append(time, badge);
-    if (entry.failure_reason) {
-      const reason = document.createElement("p");
-      reason.className = "fail-reason";
-      reason.textContent = entry.failure_reason;
-      detail.appendChild(reason);
-    }
-    row.append(main, detail);
+    const dateOK = Number.isFinite(date.getTime());
+    const time = part("time","history-time",dateOK ? date.toLocaleDateString(undefined,{month:"short",day:"numeric"}) : "—");
+    if (dateOK) time.dateTime = date.toISOString();
+    const icon = part("span","history-toggle");
+    icon.setAttribute("aria-hidden","true");
+    main.append(query,route,badge,time,icon);
 
-    const toggle = () => {
-      const expanded = row.classList.toggle("expanded");
-      row.setAttribute("aria-expanded", String(expanded));
+    const detail = part("div","history-detail");
+    detail.id = `details-${index}`;
+    detail.hidden = true;
+    const when = dateOK ? date.toLocaleString() : "Date unavailable";
+    const cost = (Number(entry.estimated_cost_usd) || 0).toFixed(6);
+    const latency = Number(entry.latency_ms) || 0;
+    detail.append(part("p","history-info",`${when} · ${latency} ms · Estimated cost $${cost}`));
+    if (entry.failure_reason) detail.append(part("p","fail-reason",entry.failure_reason));
+    const reuse = part("button","reuse","Open in Ask");
+    reuse.type = "button";
+    reuse.disabled = Boolean(currentController);
+    reuse.onclick = () => {
+      if (currentController) return;
+      document.getElementById("tab-ask").click();
+      hideAnswer();
+      const input = document.getElementById("query-input");
+      input.value = entry.query;
+      scope.value = web ? "web_search" : "rag";
+      evidenceScene?.setScope(scope.value);
+      input.dispatchEvent(new Event("input"));
+      input.focus();
     };
-    row.addEventListener("click", toggle);
-    row.addEventListener("keydown", event => {
-      if (event.key === "Enter" || event.key === " ") {
-        event.preventDefault();
-        toggle();
-      }
-    });
-    container.appendChild(row);
+    detail.append(reuse);
+    main.onclick = () => {
+      detail.hidden = !detail.hidden;
+      main.setAttribute("aria-expanded",String(!detail.hidden));
+      evidenceScene?.pulse();
+    };
+    row.append(main,detail);
+    container.append(row);
   });
 }
 
@@ -862,6 +944,7 @@ function easeOutQuad(t) { return t * (2 - t); }
 async function loadTrendChart() {
   try {
     const data = DEMO_PREVIEW ? DEMO_TREND : await requestJSON("/analytics/trend");
+    selectedPoint = null;
     trendCache = Array.isArray(data) ? data : [];
     renderTrendChart(trendCache);
   } catch (err) {
@@ -871,86 +954,100 @@ async function loadTrendChart() {
   }
 }
 
-function cssVar(name) {
-  return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-}
+let range = 30;
+let selectedPoint = null;
+let selectPoint;
+const previous = document.getElementById("prev-point");
+const next = document.getElementById("next-point");
+const detail = document.getElementById("point-detail");
+previous.onclick = () => selectPoint?.(selectedPoint-1);
+next.onclick = () => selectPoint?.(selectedPoint+1);
+document.querySelectorAll("[data-range]").forEach(button => {
+  button.onclick = () => {
+    range = Number(button.dataset.range);
+    document.querySelectorAll("[data-range]").forEach(item => item.setAttribute("aria-pressed",String(button === item)));
+    selectedPoint = null;
+    renderTrendChart(trendCache);
+    evidenceScene?.pulse();
+  };
+});
 
 function renderTrendChart(data) {
   const host = document.getElementById("trend-chart");
   host.replaceChildren();
-  const rows = (Array.isArray(data) ? data : []).slice(-30);
+  const rows = data.slice(-range);
+  previous.disabled = next.disabled = true;
+  selectPoint = null;
+  detail.textContent = "";
   if (!rows.length) {
-    const empty = document.createElement("p");
-    empty.className = "chart-empty";
-    empty.textContent = "A trend appears after the first query.";
-    host.appendChild(empty);
+    host.textContent = "No trend data available.";
     return;
   }
-
-  const ns = "http://www.w3.org/2000/svg";
-  const make = (name, attributes = {}) => {
-    const node = document.createElementNS(ns, name);
-    Object.entries(attributes).forEach(([key, value]) => node.setAttribute(key, String(value)));
-    return node;
+  const node = (name, attrs = {}) => {
+    const el = document.createElementNS("http://www.w3.org/2000/svg",name);
+    Object.entries(attrs).forEach(([key,value]) => el.setAttribute(key,String(value)));
+    return el;
   };
-  const width = Math.max(host.clientWidth || 720, 320);
-  const height = 236;
-  const left = width < 520 ? 70 : 56;
-  const right = 16, top = 14, bottom = 34;
-  const plotWidth = width - left - right;
-  const plotHeight = height - top - bottom;
-  const costs = rows.map(row => {
-    const value = Number(row.estimated_cost_usd);
-    return Number.isFinite(value) && value > 0 ? value : 0;
-  });
-  const maxCost = Math.max(...costs, 0.000001);
-  const points = costs.map((cost, index) => ({
-    x: rows.length === 1 ? left + plotWidth / 2 : left + (index / (rows.length - 1)) * plotWidth,
-    y: top + plotHeight - (cost / maxCost) * plotHeight,
-    cost,
+  const width = Math.max(290,host.clientWidth);
+  const height = width < 450 ? 215 : 268;
+  const left = 82, right = 14, top = 18, base = height-32;
+  const svg = node("svg",{viewBox:`0 0 ${width} ${height}`,role:"img","aria-label":`Estimated cost of ${rows.length} recent questions. Circles are grounded, diamonds need review. Use the buttons below to inspect each question.`});
+  const defs = node("defs");
+  const gradient = node("linearGradient",{id:"area",x2:"0%",y2:"100%"});
+  gradient.append(node("stop",{offset:"0%","stop-color":"var(--accent)","stop-opacity":.38}),node("stop",{offset:"100%","stop-color":"var(--accent)","stop-opacity":.015}));
+  defs.append(gradient);
+  svg.append(defs);
+  const costs = rows.map(row => Math.max(0,Number(row.estimated_cost_usd)||0));
+  const peak = Math.max(...costs,0.000003);
+  const points = costs.map((cost,i) => ({
+    x:left+(width-left-right)*(rows.length === 1 ? .5 : i/(rows.length-1)),
+    y:base-(base-top)*cost/peak
   }));
-  const accent = cssVar("--ok") || "#1F6B4A";
-  const brass = cssVar("--brass") || "#8A5A1D";
-  const border = cssVar("--border") || "#E3E0D4";
-  const muted = cssVar("--text-muted") || "#837E6E";
-  const svg = make("svg", { viewBox: `0 0 ${width} ${height}`, role: "img", "aria-label": `Estimated cost across the last ${rows.length} queries; circles are verified and diamonds need review` });
-  const title = make("title");
-  title.textContent = "Recent query cost and verification";
-  svg.appendChild(title);
-
-  for (let tick = 0; tick <= 2; tick += 1) {
-    const y = top + (plotHeight / 2) * tick;
-    const amount = maxCost * (1 - tick / 2);
-    svg.appendChild(make("line", { x1: left, y1: y, x2: width - right, y2: y, stroke: border, "stroke-width": 1 }));
-    const label = make("text", { x: left - 9, y: y + 4, fill: muted, "font-size": 10, "text-anchor": "end", class: "chart-axis-label" });
-    label.textContent = `$${amount.toFixed(5)}`;
-    svg.appendChild(label);
+  function label(text,x,y,anchor) {
+    const el = node("text",{x,y,"text-anchor":anchor,fill:"var(--text-muted)","font-size":12});
+    el.textContent = text;
+    svg.append(el);
   }
-
-  const linePath = points.map((point, index) => `${index ? "L" : "M"}${point.x.toFixed(2)},${point.y.toFixed(2)}`).join(" ");
-  const areaPath = `${linePath} L${points[points.length - 1].x.toFixed(2)},${(top + plotHeight).toFixed(2)} L${points[0].x.toFixed(2)},${(top + plotHeight).toFixed(2)} Z`;
-  svg.appendChild(make("path", { d: areaPath, fill: accent, opacity: 0.09 }));
-  svg.appendChild(make("path", { d: linePath, fill: "none", stroke: accent, "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" }));
-
-  points.forEach((point, index) => {
-    const row = rows[index];
-    const color = row.grounded ? accent : brass;
-    const marker = row.grounded
-      ? make("circle", { cx: point.x, cy: point.y, r: 4, fill: color, stroke: cssVar("--surface") || "#FBF9F4", "stroke-width": 2 })
-      : make("rect", { x: point.x - 3.5, y: point.y - 3.5, width: 7, height: 7, transform: `rotate(45 ${point.x} ${point.y})`, fill: color, stroke: cssVar("--surface") || "#FBF9F4", "stroke-width": 1.5 });
-    const when = row.created_at ? new Date(row.created_at).toLocaleString() : `Query ${index + 1}`;
-    const pointTitle = make("title");
-    pointTitle.textContent = `${when} · $${point.cost.toFixed(6)} · ${row.grounded ? "Verified" : "Needs review"}`;
-    marker.appendChild(pointTitle);
-    svg.appendChild(marker);
+  for(let i=0;i<=3;i++) {
+    const y = top+(base-top)*i/3;
+    svg.append(node("line",{x1:left,x2:width-right,y1:y,y2:y,stroke:"var(--border)","stroke-dasharray":"3 4"}));
+    label("$"+(peak*(1-i/3)).toFixed(peak<.0001 ? 6 : 5),left-10,y+4,"end");
+  }
+  label("Oldest",left,height-6,"start");
+  label("Latest",width-right,height-6,"end");
+  const path = points.map(({x,y},i) => `${i?"L":"M"}${x} ${y}`).join(" ");
+  svg.append(node("path",{d:`${path} L${points.at(-1).x} ${base} L${points[0].x} ${base} Z`,fill:"url(#area)"}),
+    node("path",{d:path,stroke:"var(--accent)","stroke-width":2.5,fill:"none","stroke-linejoin":"round"}));
+  const guide = node("line",{y1:top,y2:base,stroke:"var(--text-secondary)","stroke-dasharray":"4 4"});
+  const ring = node("circle",{r:10,fill:"var(--surface)",stroke:"var(--text-secondary)"});
+  svg.append(guide,ring);
+  points.forEach(({x,y},i) => {
+    svg.append(rows[i].grounded ? node("circle",{cx:x,cy:y,r:4,fill:"var(--accent)"}) :
+      node("rect",{x:x-4,y:y-4,width:8,height:8,fill:"var(--brass)",transform:`rotate(45 ${x} ${y})`}));
   });
-
-  const first = make("text", { x: left, y: height - 9, fill: muted, "font-size": 10, class: "chart-axis-label" });
-  first.textContent = "Oldest";
-  const last = make("text", { x: width - right, y: height - 9, fill: muted, "font-size": 10, "text-anchor": "end", class: "chart-axis-label" });
-  last.textContent = "Latest";
-  svg.append(first, last);
-  host.appendChild(svg);
+  selectPoint = index => {
+    selectedPoint = Math.max(0,Math.min(index,rows.length-1));
+    const row = rows[selectedPoint];
+    const point = points[selectedPoint];
+    guide.setAttribute("x1",point.x);
+    guide.setAttribute("x2",point.x);
+    ring.setAttribute("cx",point.x);
+    ring.setAttribute("cy",point.y);
+    const when = new Date(row.created_at).toLocaleString(undefined,{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"});
+    detail.textContent = `${when} · $${costs[selectedPoint].toFixed(6)} · ${row.grounded ? "Grounded" : "Needs review"}`;
+    previous.disabled = selectedPoint === 0;
+    next.disabled = selectedPoint === rows.length-1;
+  };
+  const inspect = event => {
+    const rect = svg.getBoundingClientRect();
+    const ratio = ((event.clientX-rect.left)*width/rect.width-left)/(width-right-left);
+    const index = Math.round(ratio*(rows.length-1));
+    if (index !== selectedPoint) selectPoint(index);
+  };
+  svg.onpointermove = inspect;
+  svg.onpointerdown = inspect;
+  host.append(svg);
+  selectPoint(selectedPoint ?? rows.length-1);
 }
 
 if ("ResizeObserver" in window) {
@@ -969,6 +1066,7 @@ if ("ResizeObserver" in window) {
 initializeWorkspace();
 try {
   evidenceScene = createEvidenceScene();
+  positionArt();
 } catch {
   document.getElementById("scene-stage").classList.add("unavailable");
 }
