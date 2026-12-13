@@ -12,15 +12,19 @@ To disable: set LLM_CACHE_ENABLED=false in your .env.
 
 import hashlib
 import json
+import logging
 import os
 import threading
 from pathlib import Path
 
 from app.utils.llm import invoke_with_retry
+from app.config import settings
 
 # data/ at the project root (three levels up from this file) — NOT app/data/.
 CACHE_PATH = Path(__file__).resolve().parent.parent.parent / "data" / "llm_cache.json"
-CACHE_ENABLED = os.getenv("LLM_CACHE_ENABLED", "true").lower() != "false"
+CACHE_ENABLED = settings.LLM_CACHE_ENABLED
+CACHE_MAX_ENTRIES = 500
+logger = logging.getLogger(__name__)
 
 # Guards against two concurrent requests (or cache threads) interleaving a
 # read-modify-write of the JSON file and silently dropping an entry.
@@ -31,7 +35,8 @@ def _load() -> dict:
     if CACHE_PATH.exists():
         try:
             with open(CACHE_PATH, "r", encoding="utf-8") as f:
-                return json.load(f)
+                value = json.load(f)
+                return value if isinstance(value, dict) else {}
         except (json.JSONDecodeError, OSError) as e:
             # Corrupt/unreadable cache must never crash a request — start fresh.
             print(f"⚠️ Cache file unreadable ({e}) — starting with an empty cache.")
@@ -51,7 +56,7 @@ def _key(prompt: str) -> str:
     return hashlib.sha256(prompt.encode("utf-8")).hexdigest()
 
 
-def cached_llm_invoke(prompt: str, timeout: float = 20.0) -> str:
+def cached_llm_invoke(prompt: str, timeout: float = settings.LLM_TIMEOUT_SECONDS) -> str:
     """Call the LLM with prompt, returning cached text if available.
 
     Returns the plain text response string (already extracted).
@@ -78,7 +83,12 @@ def cached_llm_invoke(prompt: str, timeout: float = 20.0) -> str:
     with _lock:
         cache = _load()  # re-read: another thread may have written meanwhile
         cache[k] = text
-        _save(cache)
+        if len(cache) > CACHE_MAX_ENTRIES:
+            cache = dict(list(cache.items())[-CACHE_MAX_ENTRIES:])
+        try:
+            _save(cache)
+        except OSError as exc:
+            logger.warning("Unable to persist the development response cache (%s).", type(exc).__name__)
     return text
 
 

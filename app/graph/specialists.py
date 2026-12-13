@@ -28,8 +28,8 @@ def _answer_from(state, results):
         state["context"] = []
         state["sources"] = []
         state["answer"] = answer
-        state["grounded"] = True
-        state["failure_reason"] = None
+        state["grounded"] = False
+        state["failure_reason"] = "No sources were retrieved; this answer could not be verified."
         state["input_tokens"] = state.get("input_tokens", 0)
         state["output_tokens"] = state.get("output_tokens", 0) + count_tokens(answer)
         return state
@@ -45,8 +45,8 @@ def _answer_from(state, results):
         state["context"] = []
         state["sources"] = []
         state["answer"] = answer
-        state["grounded"] = True
-        state["failure_reason"] = None
+        state["grounded"] = False
+        state["failure_reason"] = "Answer generation timed out; this response could not be verified."
         state["input_tokens"] = state.get("input_tokens", 0) + count_tokens(prompt)
         state["output_tokens"] = state.get("output_tokens", 0) + count_tokens(answer)
         return state

@@ -1,17 +1,12 @@
 # Core LLM / agent stack
-langchain==0.3.7
 langchain-core==1.6.3
-langchain-community==0.3.7
 langchain-google-genai==4.4.0
-langgraph==0.2.53
+langgraph==1.2.25
 google-genai==2.22.0
 
 # Embeddings + vector store
 sentence-transformers==3.2.1
 faiss-cpu==1.9.0
-
-# Web search
-tavily-python==0.5.0
 
 # API layer
 fastapi==0.115.5

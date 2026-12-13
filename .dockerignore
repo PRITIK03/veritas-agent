@@ -2,9 +2,17 @@ venv/
 .venv/
 .git/
 .gitignore
+.freebuff/
 __pycache__/
 *.pyc
 .env
+design-system/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+*.log
+*.tmp
 data/faiss_index/
 data/llm_cache.json
 data/llm_cache.json.bak

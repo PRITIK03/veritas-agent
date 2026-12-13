@@ -18,11 +18,11 @@ Answer:
 
 def grounding_node(state: GraphState) -> GraphState:
     if not state.get("context"):
-        # No retrieved context: the specialist already returned an honest
-        # non-answer. Don't send empty context to the fact-checker.
-        print("⚠️ grounding node: empty context — treating honest non-answer as grounded.")
-        state["grounded"] = True
-        state["failure_reason"] = None
+        # A truthful no-answer is still not a verified answer. Keep the verdict
+        # fail-closed so the UI and grounding-rate metric do not call it verified.
+        print("⚠️ grounding node: empty context — leaving the answer unverified.")
+        state["grounded"] = False
+        state["failure_reason"] = state.get("failure_reason") or "No sources were available for verification."
         return state
 
     context_text = "\n\n".join(state.get("context", []))
@@ -36,14 +36,23 @@ def grounding_node(state: GraphState) -> GraphState:
         state["input_tokens"] = state.get("input_tokens", 0) + count_tokens(prompt)
         return state
 
-    grounded = "NOT_GROUNDED" not in result.upper()
+    verdicts = []
     reason = ""
     for line in result.splitlines():
-        if line.upper().startswith("REASON"):
-            reason = line.split(":", 1)[-1].strip()
+        normalized = line.strip()
+        if normalized.upper().startswith("VERDICT:"):
+            value = normalized.split(":", 1)[-1].strip().upper()
+            if value in {"GROUNDED", "NOT_GROUNDED"}:
+                verdicts.append(value)
+        elif normalized.upper().startswith("REASON:"):
+            reason = normalized.split(":", 1)[-1].strip()[:500]
 
+    verdict = verdicts[0] if len(verdicts) == 1 else None
+    grounded = verdict == "GROUNDED"
+    if verdict is None:
+        reason = "The verifier returned an invalid response; this answer was not verified."
     state["grounded"] = grounded
-    state["failure_reason"] = None if grounded else reason
+    state["failure_reason"] = None if grounded else reason or "The answer was not supported by the retrieved sources."
     state["input_tokens"] = state.get("input_tokens", 0) + count_tokens(prompt)
     state["output_tokens"] = state.get("output_tokens", 0) + count_tokens(result)
     return state

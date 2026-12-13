@@ -1,34 +1,160 @@
 const API_BASE = "";
-const API_KEY = "local-dev-key-change-me";
-const FRONTEND_TIMEOUT_MS = 25000;
+const FRONTEND_TIMEOUT_MS = 300000;
 let currentController = null;
 let lastRun = null;
 let trendCache = []; // last /analytics/trend payload, feeds the micro-charts
+let flowTimers = [];
+let authRequired = false;
 
 const tabs = document.querySelectorAll(".tab");
 const panels = document.querySelectorAll(".tab-panel");
-let trendChart = null;
 
 /* ── Tab switching ── */
 tabs.forEach(btn => {
   btn.addEventListener("click", () => {
     tabs.forEach(b => { b.classList.remove("active"); b.setAttribute("aria-selected", "false"); });
-    panels.forEach(p => p.classList.remove("active"));
+    panels.forEach(p => {
+      const active = p.dataset.tab === btn.dataset.tab;
+      p.classList.toggle("active", active);
+      p.setAttribute("aria-hidden", String(!active));
+    });
     btn.classList.add("active");
     btn.setAttribute("aria-selected", "true");
     const tab = btn.dataset.tab;
-    document.querySelector(`.tab-panel[data-tab="${tab}"]`).classList.add("active");
+    const panel = document.querySelector(`.tab-panel[data-tab="${tab}"]`);
+    if (!panel) return;
+    panel.classList.add("active");
+    panel.setAttribute("aria-hidden", "false");
     if (tab === "analytics") loadAnalytics();
     if (tab === "history") loadHistory();
   });
+  btn.addEventListener("keydown", event => {
+    if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+    event.preventDefault();
+    const index = Array.from(tabs).indexOf(btn);
+    const next = event.key === "Home" ? 0 : event.key === "End" ? tabs.length - 1
+      : (index + (event.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length;
+    tabs[next].focus();
+    tabs[next].click();
+  });
 });
+
+async function requestJSON(path, options = {}) {
+  const response = await fetch(`${API_BASE}${path}`, {
+    credentials: "same-origin",
+    ...options,
+  });
+  const contentType = response.headers.get("content-type") || "";
+  let data = {};
+  if (contentType.includes("application/json")) {
+    try { data = await response.json(); } catch (_) { data = {}; }
+  }
+  if (response.status === 401 && authRequired) lockWorkspace();
+  if (!response.ok) {
+    throw new Error(data.detail || `Request failed (${response.status})`);
+  }
+  return data;
+}
+
+function lockWorkspace(message = "") {
+  if (currentController) currentController.abort();
+  currentController = null;
+  setLoading(false);
+  document.body.classList.add("auth-locked");
+  const workspace = document.getElementById("workspace");
+  workspace.inert = true;
+  workspace.setAttribute("aria-hidden", "true");
+  document.getElementById("auth-screen").classList.remove("hidden");
+  document.getElementById("session-lock").classList.add("hidden");
+  const error = document.getElementById("auth-error");
+  error.textContent = message;
+  error.classList.toggle("hidden", !message);
+  document.getElementById("auth-key").focus();
+}
+
+function unlockWorkspace() {
+  document.body.classList.remove("auth-locked");
+  document.getElementById("auth-screen").classList.add("hidden");
+  const workspace = document.getElementById("workspace");
+  workspace.inert = false;
+  workspace.removeAttribute("aria-hidden");
+  document.getElementById("session-lock").classList.toggle("hidden", !authRequired);
+  document.getElementById("panel-ask").focus({ preventScroll: true });
+}
+
+const authForm = document.getElementById("auth-form");
+authForm.addEventListener("keydown", event => {
+  if (event.key !== "Tab") return;
+  const focusable = Array.from(authForm.querySelectorAll("input:not([disabled]), button:not([disabled])"));
+  if (!focusable.length) return;
+  const first = focusable[0];
+  const last = focusable[focusable.length - 1];
+  if (event.shiftKey && document.activeElement === first) {
+    event.preventDefault();
+    last.focus();
+  } else if (!event.shiftKey && document.activeElement === last) {
+    event.preventDefault();
+    first.focus();
+  }
+});
+
+authForm.addEventListener("submit", async event => {
+  event.preventDefault();
+  const button = document.getElementById("auth-submit");
+  button.disabled = true;
+  try {
+    await requestJSON("/api/session", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ api_key: document.getElementById("auth-key").value }),
+    });
+    document.getElementById("auth-key").value = "";
+    unlockWorkspace();
+  } catch (error) {
+    const message = document.getElementById("auth-error");
+    message.textContent = error.message || "Unable to open the workspace.";
+    message.classList.remove("hidden");
+  } finally {
+    button.disabled = false;
+  }
+});
+
+document.getElementById("session-lock").addEventListener("click", async () => {
+  try { await requestJSON("/api/session", { method: "DELETE" }); } catch (_) { /* Lock locally even if the network is down. */ }
+  lockWorkspace();
+});
+
+async function initializeWorkspace() {
+  try {
+    const config = await requestJSON("/api/config");
+    authRequired = Boolean(config.auth_required);
+    const input = document.getElementById("query-input");
+    input.maxLength = Number(config.max_query_length) || 2000;
+    if (!authRequired) {
+      unlockWorkspace();
+    } else {
+      try {
+        await requestJSON("/api/session");
+        unlockWorkspace();
+      } catch (_) {
+        lockWorkspace();
+      }
+    }
+    loadKnowledgeStatus();
+  } catch (error) {
+    lockWorkspace("Veritas could not confirm workspace access. Refresh and try again.");
+  }
+}
+
+initializeWorkspace();
 
 /* ── Theme toggle ── */
 function initTheme() {
-  const saved = localStorage.getItem("veritas-theme");
-  if (saved === "dark") {
-    document.documentElement.setAttribute("data-theme", "dark");
-  }
+  try {
+    if (localStorage.getItem("veritas-theme") === "dark") {
+      document.documentElement.setAttribute("data-theme", "dark");
+    }
+  } catch (_) { /* Private browsing can disable storage; the default theme still works. */ }
 }
 
 document.getElementById("theme-toggle").addEventListener("click", () => {
@@ -36,16 +162,13 @@ document.getElementById("theme-toggle").addEventListener("click", () => {
   const isDark = html.getAttribute("data-theme") === "dark";
   if (isDark) {
     html.removeAttribute("data-theme");
-    localStorage.setItem("veritas-theme", "light");
+    try { localStorage.setItem("veritas-theme", "light"); } catch (_) { /* Theme remains active for this page. */ }
   } else {
     html.setAttribute("data-theme", "dark");
-    localStorage.setItem("veritas-theme", "dark");
+    try { localStorage.setItem("veritas-theme", "dark"); } catch (_) { /* Theme remains active for this page. */ }
   }
-  // Charts read CSS tokens at render time — re-render so they match the theme.
-  if (trendChart) {
-    renderTrendChart(trendCache);
-    renderMicroCharts(trendCache);
-  }
+  renderTrendChart(trendCache);
+  renderMicroCharts(trendCache);
 });
 
 initTheme();
@@ -78,7 +201,11 @@ function showToast(message, type = "info") {
 
 function setLoading(on) {
   document.getElementById("submit-btn").disabled = on;
+  document.getElementById("query-input").disabled = on;
+  document.querySelectorAll(".example-chip").forEach(chip => { chip.disabled = on; });
+  document.getElementById("loading").classList.toggle("hidden", !on);
   document.getElementById("skeleton").classList.toggle("hidden", !on);
+  document.querySelector(".ask-container").setAttribute("aria-busy", String(on));
   if (!on) stopStatusTheatre();
 }
 
@@ -107,43 +234,57 @@ function stopStatusTheatre() {
 async function submitQuery() {
   const input = document.getElementById("query-input");
   const query = input.value.trim();
-  if (!query) return;
-  // Abort any previous in-flight request so rapid double-submits can't pile up.
+  if (!query || currentController) return;
+  // Cancel the previous browser request. Keep each controller local so its
+  // timeout/finally handlers cannot abort or reset a newer submission.
   if (currentController) currentController.abort();
-  currentController = new AbortController();
-  const timeoutId = setTimeout(() => currentController.abort(), FRONTEND_TIMEOUT_MS);
+  const controller = new AbortController();
+  currentController = controller;
+  let timedOut = false;
+  const timeoutId = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, FRONTEND_TIMEOUT_MS);
   setLoading(true);
   hideAnswer();
   startStatusTheatre();
   try {
-    const resp = await fetch(`${API_BASE}/query`, {
+    const data = await requestJSON("/query", {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "X-API-Key": API_KEY,
-      },
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ query }),
-      signal: currentController.signal,
+      signal: controller.signal,
     });
-    const data = await resp.json();
-    if (!resp.ok) throw new Error(data.detail || "Request failed");
     lastRun = { query, ...data };
     renderAnswer(data);
     animateFlow(data);
     document.getElementById("answer-panel").scrollIntoView({ behavior: "smooth", block: "start" });
   } catch (err) {
+    if (currentController !== controller) return;
     if (err.name === "AbortError") {
-      showToast("Request timed out — please try again", "error");
-      document.getElementById("answer-panel").classList.remove("hidden");
+      const message = timedOut
+        ? "This request took longer than expected. The server may still be finishing it; wait before retrying."
+        : "The request was cancelled.";
+      showRequestError(message, !timedOut);
     } else {
-      showToast(err.message || "An error occurred.", "error");
-      document.getElementById("answer-panel").classList.remove("hidden");
+      showRequestError(err.message || "An error occurred.");
     }
   } finally {
     clearTimeout(timeoutId);
-    currentController = null;
-    setLoading(false);
+    if (currentController === controller) {
+      currentController = null;
+      setLoading(false);
+    }
   }
+}
+
+function showRequestError(message, notify = true) {
+  const panel = document.getElementById("answer-panel");
+  const banner = document.getElementById("error-banner");
+  banner.textContent = message;
+  banner.classList.remove("hidden");
+  panel.classList.remove("hidden");
+  if (notify) showToast(message, "error");
 }
 
 function hideAnswer() {
@@ -151,6 +292,8 @@ function hideAnswer() {
     const el = document.getElementById(id);
     if (el) el.classList.add("hidden");
   });
+  document.getElementById("error-banner").textContent = "";
+  lastRun = null;
   resetFlow();
 }
 
@@ -171,11 +314,33 @@ document.getElementById("how-toggle").addEventListener("click", () => {
   toggle.setAttribute("aria-expanded", String(!open));
 });
 
+async function loadKnowledgeStatus() {
+  const indicator = document.getElementById("kb-indicator");
+  const label = document.getElementById("kb-status-text");
+  const dot = indicator.querySelector(".kb-dot");
+  try {
+    const status = await requestJSON("/api/status");
+    if (!status.index_ready) {
+      label.textContent = "Knowledge base unavailable · answers may rely on live web search";
+      indicator.classList.add("is-warning");
+      dot.classList.add("is-warning");
+      return;
+    }
+    const docs = Number(status.document_count) || 0;
+    const chunks = Number(status.chunk_count) || 0;
+    label.textContent = `${docs} ${docs === 1 ? "document" : "documents"} indexed · ${chunks} passages ready`;
+  } catch (_) {
+    label.textContent = "Knowledge base status unavailable";
+    indicator.classList.add("is-warning");
+    dot.classList.add("is-warning");
+  }
+}
+
 /* ── Copy full run as Markdown ── */
 document.getElementById("copy-run").addEventListener("click", () => {
   if (!lastRun) { showToast("No run to copy yet — ask a question first.", "warning"); return; }
   const d = lastRun;
-  const sources = (d.sources || []).map(s => `- ${s.file || "unknown"} (chunk ${s.chunk_id ?? "?"})`).join("\n") || "_(none)_";
+  const sources = (d.sources || []).map(s => `- ${sourceLabel(s)}`).join("\n") || "_(none)_";
   const md = [
     `## Veritas run — ${d.query}`,
     ``,
@@ -196,10 +361,16 @@ document.getElementById("copy-run").addEventListener("click", () => {
 const FLOW_STEPS = ["router", "specialist", "grounding", "answer"];
 
 function resetFlow() {
-  document.querySelectorAll(".flow-node").forEach(n => n.classList.remove("active"));
+  flowTimers.forEach(clearTimeout);
+  flowTimers = [];
+  document.querySelectorAll(".flow-node").forEach(n => n.classList.remove("active", "done", "failed"));
   document.querySelectorAll(".flow-edge").forEach(e => e.classList.remove("active"));
   document.getElementById("retry-edge").classList.add("hidden");
   document.querySelector(".flow-node[data-node='retry']").classList.add("hidden");
+}
+
+function scheduleFlow(callback, delay) {
+  flowTimers.push(setTimeout(callback, delay));
 }
 
 function animateFlow(data) {
@@ -209,31 +380,30 @@ function animateFlow(data) {
 
   const route = data.route || "rag";
   const retryCount = data.retry_count ?? 0;
-  const grounded = data.grounded;
   const hasRetry = retryCount > 0;
+  const specialist = document.querySelector(".flow-node[data-node='specialist']");
+  specialist.dataset.label = route === "web_search" ? "Web search" : "RAG search";
 
   document.getElementById("flow-route").textContent = `Route: ${route}`;
   document.getElementById("flow-retry").textContent = `Retry: ${retryCount}`;
 
-  const delay = 500; // four beats ≈ 2s — reads as deliberate, not lazy
+  const delay = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 420;
 
   function setStatusFor(name, phase) {
     const entry = STATUS_FLOW[name];
     if (entry) setStatusLine(phase === "done" ? entry.done : entry.start);
   }
 
-  function activateNode(name, index) {
-    setTimeout(() => {
+  function activateNode(name, index, incomingEdge = index - 1, previousName = FLOW_STEPS[index - 1]) {
+    scheduleFlow(() => {
       const node = document.querySelector(`.flow-node[data-node="${name}"]`);
       if (node) node.classList.add("active");
       const edges = document.querySelectorAll(".flow-edge");
-      if (index > 0 && edges[index - 1]) edges[index - 1].classList.add("active");
+      if (incomingEdge >= 0 && edges[incomingEdge]) edges[incomingEdge].classList.add("active");
       setStatusFor(name, "start");
       // Previous step has finished — mark it done (green) so the trace reads
       // as a moving frontier, not just a spreading highlight.
-      if (index > 0) {
-        const seq = ["router", "specialist", "grounding", "answer"];
-        const prevName = seq[index - 1];
+      if (previousName) {
         const prev = document.querySelector(`.flow-node[data-node="${prevName}"]`);
         if (prev) { prev.classList.remove("active"); prev.classList.add("done"); }
         setStatusFor(prevName, "done");
@@ -246,16 +416,31 @@ function animateFlow(data) {
   activateNode("grounding", 2);
 
   if (hasRetry) {
-    setTimeout(() => {
+    scheduleFlow(() => {
+      document.querySelector(".flow-node[data-node='grounding']").classList.add("failed");
       document.getElementById("retry-edge").classList.remove("hidden");
       document.querySelector(".flow-node[data-node='retry']").classList.remove("hidden");
       document.querySelector(".flow-node[data-node='retry']").classList.add("active");
     }, 3 * delay);
-    activateNode("specialist", 4);
-    activateNode("grounding", 5);
-    activateNode("answer", 6);
+    scheduleFlow(() => {
+      const searchNode = document.querySelector(".flow-node[data-node='specialist']");
+      searchNode.classList.remove("done");
+      searchNode.classList.add("active");
+      document.getElementById("retry-edge").classList.add("active");
+      setStatusFor("specialist", "start");
+    }, 4 * delay);
+    scheduleFlow(() => {
+      const verifyNode = document.querySelector(".flow-node[data-node='grounding']");
+      verifyNode.classList.remove("failed");
+      verifyNode.classList.add("active");
+      setStatusFor("grounding", "start");
+    }, 5 * delay);
+    activateNode("answer", 6, 3, "grounding");
   } else {
     activateNode("answer", 3);
+  }
+  if (!data.grounded) {
+    scheduleFlow(() => document.querySelector(".flow-node[data-node='answer']")?.classList.add("failed"), (hasRetry ? 7 : 4) * delay);
   }
 }
 
@@ -270,16 +455,17 @@ function renderAnswer(d) {
 
   const badge = document.getElementById("verdict-badge");
   badge.className = "badge";
-  if (d.failure_reason) {
-    badge.classList.add("error");
-    badge.textContent = "ERROR";
-  } else if (d.grounded) {
+  if (d.grounded) {
     badge.classList.add("grounded");
     badge.textContent = "GROUNDED";
   } else {
     badge.classList.add("unverified");
-    badge.textContent = "UNVERIFIED";
+    badge.textContent = "NEEDS REVIEW";
   }
+  const note = document.getElementById("error-banner");
+  note.textContent = d.failure_reason || "";
+  note.classList.toggle("hidden", !d.failure_reason);
+  note.classList.toggle("unverified-note", Boolean(d.failure_reason));
 
   document.getElementById("route-label").textContent = d.route || "—";
   document.getElementById("answer-text").textContent = d.answer || "";
@@ -290,16 +476,33 @@ function renderAnswer(d) {
 
   const srcSection = document.getElementById("sources-section");
   const srcList = document.getElementById("sources-list");
-  if (d.sources && d.sources.length > 0) {
+  srcList.replaceChildren();
+  if (Array.isArray(d.sources) && d.sources.length > 0) {
     srcSection.classList.remove("hidden");
-    srcList.innerHTML = d.sources.map((s, i) => {
-      const text = `${s.file || "unknown"} (chunk ${s.chunk_id ?? "?"})`;
-      return `<li><span>${text}</span><button class="source-copy" data-idx="${i}">Copy</button></li>`;
-    }).join("");
-    srcList.querySelectorAll(".source-copy").forEach(btn => {
-      const text = d.sources[btn.dataset.idx];
-      const label = `${text.file || "unknown"} (chunk ${text.chunk_id ?? "?"})`;
-      btn.addEventListener("click", () => copyToClipboard(label, btn));
+    d.sources.forEach(source => {
+      const item = document.createElement("li");
+      const text = sourceLabel(source);
+      const url = safeSourceURL(source.url);
+      if (url) {
+        const link = document.createElement("a");
+        link.href = url;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        link.textContent = text;
+        item.appendChild(link);
+      } else {
+        const label = document.createElement("span");
+        label.textContent = text;
+        item.appendChild(label);
+      }
+      const copy = document.createElement("button");
+      copy.type = "button";
+      copy.className = "source-copy";
+      copy.textContent = "Copy";
+      copy.setAttribute("aria-label", `Copy source ${text}`);
+      copy.addEventListener("click", () => copyToClipboard(text, copy));
+      item.appendChild(copy);
+      srcList.appendChild(item);
     });
   } else {
     srcSection.classList.add("hidden");
@@ -310,7 +513,22 @@ function renderAnswer(d) {
   document.getElementById("stat-latency").textContent = (d.latency_ms ?? "—") + " ms";
   document.getElementById("stat-input-tokens").textContent = d.input_tokens ?? "—";
   document.getElementById("stat-output-tokens").textContent = d.output_tokens ?? "—";
-  document.getElementById("stat-cost").textContent = "$" + (d.estimated_cost_usd ?? "0.00");
+  document.getElementById("stat-cost").textContent = "$" + (Number(d.estimated_cost_usd) || 0).toFixed(6);
+}
+
+function sourceLabel(source) {
+  if (source.title) return source.title;
+  if (source.file) return `${source.file}${source.chunk_id == null ? "" : ` · passage ${source.chunk_id + 1}`}`;
+  return source.url || "Source";
+}
+
+function safeSourceURL(value) {
+  try {
+    const url = new URL(value);
+    return ["https:", "http:"].includes(url.protocol) ? url.href : "";
+  } catch (_) {
+    return "";
+  }
 }
 
 async function copyToClipboard(text, btn) {
@@ -335,12 +553,9 @@ async function loadHistory() {
   body.classList.add("hidden");
 
   try {
-    const resp = await fetch(`${API_BASE}/analytics/recent`, {
-      headers: { "X-API-Key": API_KEY },
-    });
-    const data = await resp.json();
+    const data = await requestJSON("/analytics/recent");
     loading.classList.add("hidden");
-    if (!data.length) {
+    if (!Array.isArray(data) || !data.length) {
       empty.classList.remove("hidden");
       return;
     }
@@ -356,38 +571,64 @@ async function loadHistory() {
 
 function renderHistory(rows) {
   const container = document.getElementById("history-table");
-  container.innerHTML = rows.map((row, idx) => {
-    const ts = new Date(row.created_at).toLocaleString();
-    const cost = "$" + (row.estimated_cost_usd ?? 0).toFixed(6);
-    const badgeClass = row.grounded ? "grounded" : (row.failure_reason ? "error" : "unverified");
-    const badgeText = row.grounded ? "Grounded" : (row.failure_reason ? "Error" : "Unverified");
-    return `
-      <div class="history-row" data-idx="${idx}">
-        <div class="history-main">
-          <div class="history-query" title="${escapeHtml(row.query)}">${escapeHtml(row.query)}</div>
-          <div class="history-route">${row.route}</div>
-          <div class="history-cost">${cost}</div>
-          <div class="history-latency">${row.latency_ms}ms</div>
-        </div>
-        <div class="history-detail">
-          <time>${ts}</time>
-          <span class="badge ${badgeClass}">${badgeText}</span>
-          ${row.failure_reason ? `<p class="fail-reason">${escapeHtml(row.failure_reason)}</p>` : ""}
-        </div>
-      </div>
-    `;
-  }).join("");
-
-  container.querySelectorAll(".history-row").forEach((row, i) => {
-    row.style.animationDelay = `${Math.min(i * 45, 360)}ms`;
+  container.replaceChildren();
+  rows.forEach((entry, index) => {
+    const row = document.createElement("article");
+    row.className = "history-row";
+    row.tabIndex = 0;
+    row.setAttribute("role", "button");
+    row.setAttribute("aria-expanded", "false");
+    row.style.animationDelay = `${Math.min(index * 45, 360)}ms`;
     row.classList.add("row-in");
-    row.addEventListener("click", () => row.classList.toggle("expanded"));
-  });
-}
 
-function escapeHtml(str) {
-  if (!str) return "";
-  return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    const main = document.createElement("div");
+    main.className = "history-main";
+    const query = document.createElement("div");
+    query.className = "history-query";
+    query.title = entry.query || "";
+    query.textContent = entry.query || "(empty question)";
+    const route = document.createElement("div");
+    route.className = "history-route";
+    route.textContent = entry.route || "—";
+    const cost = document.createElement("div");
+    cost.className = "history-cost";
+    cost.textContent = `$${(Number(entry.estimated_cost_usd) || 0).toFixed(6)}`;
+    const latency = document.createElement("div");
+    latency.className = "history-latency";
+    latency.textContent = `${Number(entry.latency_ms) || 0} ms`;
+    main.append(query, route, cost, latency);
+
+    const detail = document.createElement("div");
+    detail.className = "history-detail";
+    const time = document.createElement("time");
+    const date = new Date(entry.created_at);
+    if (!Number.isNaN(date.getTime())) time.dateTime = date.toISOString();
+    time.textContent = Number.isNaN(date.getTime()) ? "Date unavailable" : date.toLocaleString();
+    const badge = document.createElement("span");
+    badge.className = `badge ${entry.grounded ? "grounded" : "unverified"}`;
+    badge.textContent = entry.grounded ? "Grounded" : "Needs review";
+    detail.append(time, badge);
+    if (entry.failure_reason) {
+      const reason = document.createElement("p");
+      reason.className = "fail-reason";
+      reason.textContent = entry.failure_reason;
+      detail.appendChild(reason);
+    }
+    row.append(main, detail);
+
+    const toggle = () => {
+      const expanded = row.classList.toggle("expanded");
+      row.setAttribute("aria-expanded", String(expanded));
+    };
+    row.addEventListener("click", toggle);
+    row.addEventListener("keydown", event => {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        toggle();
+      }
+    });
+    container.appendChild(row);
+  });
 }
 
 /* ── Analytics ── */
@@ -400,11 +641,13 @@ async function loadAnalytics() {
   body.classList.add("hidden");
 
   try {
-    const resp = await fetch(`${API_BASE}/analytics`, {
-      headers: { "X-API-Key": API_KEY },
-    });
-    const data = await resp.json();
+    const data = await requestJSON("/analytics");
     loading.classList.add("hidden");
+    if (!(Number(data.total_queries) > 0)) {
+      empty.classList.remove("hidden");
+      await loadTrendChart();
+      return;
+    }
     body.classList.remove("hidden");
 
     animateValue("a-total", data.total_queries ?? 0, 0, 800, v => Math.round(v));
@@ -413,7 +656,7 @@ async function loadAnalytics() {
     animateValue("a-cost", data.avg_estimated_cost_usd ?? 0, 0, 800, v => "$" + v.toFixed(4));
     animateValue("a-total-cost", data.total_estimated_cost_usd ?? 0, 0, 800, v => "$" + v.toFixed(4));
 
-    const rate = data.grounding_success_rate_pct ?? 0;
+    const rate = Math.max(0, Math.min(100, Number(data.grounding_success_rate_pct) || 0));
     document.getElementById("a-rate-pct").textContent = rate.toFixed(0) + "%";
     const gauge = document.getElementById("a-rate-gauge");
     if (gauge) {
@@ -421,13 +664,15 @@ async function loadAnalytics() {
       gauge.style.strokeDashoffset = String(CIRC * (1 - Math.min(rate, 100) / 100));
     }
 
-    const total = (data.route_counts?.rag || 0) + (data.route_counts?.web_search || 0) || 1;
-    const ragPct = ((data.route_counts?.rag || 0) / total) * 100;
-    const webPct = ((data.route_counts?.web_search || 0) / total) * 100;
+    const ragCount = Math.max(0, Number(data.route_counts?.rag) || 0);
+    const webCount = Math.max(0, Number(data.route_counts?.web_search) || 0);
+    const total = ragCount + webCount || 1;
+    const ragPct = (ragCount / total) * 100;
+    const webPct = (webCount / total) * 100;
     document.getElementById("a-rag-bar").style.width = ragPct + "%";
-    document.getElementById("a-rag-val").textContent = data.route_counts?.rag ?? 0;
+    document.getElementById("a-rag-val").textContent = ragCount;
     document.getElementById("a-web-bar").style.width = webPct + "%";
-    document.getElementById("a-web-val").textContent = data.route_counts?.web_search ?? 0;
+    document.getElementById("a-web-val").textContent = webCount;
 
     loadTrendChart();
   } catch (err) {
@@ -440,6 +685,11 @@ async function loadAnalytics() {
 
 function animateValue(id, end, start, duration, formatter) {
   const el = document.getElementById(id);
+  end = Number.isFinite(Number(end)) ? Number(end) : 0;
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    el.textContent = formatter(end);
+    return;
+  }
   const startTime = performance.now();
   function step(now) {
     const t = Math.min((now - startTime) / duration, 1);
@@ -455,15 +705,14 @@ function easeOutQuad(t) { return t * (2 - t); }
 /* ── Trend chart ── */
 async function loadTrendChart() {
   try {
-    const resp = await fetch(`${API_BASE}/analytics/trend`, {
-      headers: { "X-API-Key": API_KEY },
-    });
-    const data = await resp.json();
+    const data = await requestJSON("/analytics/trend");
     trendCache = Array.isArray(data) ? data : [];
     renderTrendChart(trendCache);
     renderMicroCharts(trendCache);
   } catch (err) {
-    console.error("Failed to load trend", err);
+    trendCache = [];
+    renderTrendChart([]);
+    console.error("Failed to load analytics trend:", err.message);
   }
 }
 
@@ -475,9 +724,8 @@ function renderMicroCharts(data) {
 
 /* ── Micro-charts: pure-SVG sparks under the metric cards ── */
 function gatherTrendData() {
-  // The API returns newest-first; the chart already reverses once. Dedupe by
-  // timestamp (the endpoint can emit doubles across query retries) and keep
-  // the last 30 runs in chronological order.
+  // The endpoint returns chronological order. Dedupe by timestamp and retain
+  // the most recent 30 rows for the compact per-run strips.
   const seen = new Set();
   const rows = (trendCache || []).filter(d => {
     const key = d.created_at ?? JSON.stringify(d);
@@ -493,6 +741,13 @@ function cssVar(name) {
 }
 
 function renderCostSparks(data) {
+  const costSpark = document.getElementById("spark-cost");
+  const cumulativeSpark = document.getElementById("spark-cum");
+  if (!data.length) {
+    costSpark.replaceChildren();
+    cumulativeSpark.replaceChildren();
+    return;
+  }
   const costs = data.map(d => Number(d.estimated_cost_usd) || 0);
   const max = Math.max(...costs, 1e-9);
   const W = 120, H = 30, n = Math.max(costs.length, 2);
@@ -508,7 +763,7 @@ function renderCostSparks(data) {
       <polyline points="${line}" fill="none" stroke="${accent}" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/>
       <circle cx="${W}" cy="${H - 3 - (costs[costs.length - 1] / max) * (H - 8)}" r="2.4" fill="${accent}"/>
     </svg>`;
-  document.getElementById("spark-cost").innerHTML = svg;
+  costSpark.innerHTML = svg;
 
   let run = 0;
   const cum = costs.map(c => (run += c));
@@ -520,7 +775,7 @@ function renderCostSparks(data) {
       <polygon points="0,${H} ${cPts.join(" ")} ${W},${H}" fill="${cyan}" opacity="0.10"/>
       <polyline points="${cPts.join(" ")}" fill="none" stroke="${cyan}" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/>
     </svg>`;
-  document.getElementById("spark-cum").innerHTML = cSvg;
+  cumulativeSpark.innerHTML = cSvg;
 }
 
 function renderGroundingStrip(data) {
@@ -528,83 +783,86 @@ function renderGroundingStrip(data) {
   if (!strip) return;
   strip.setAttribute("role", "img");
   strip.setAttribute("aria-label", "Grounding outcome of the last runs, oldest to newest");
+  if (!data.length) {
+    strip.replaceChildren();
+    return;
+  }
   strip.innerHTML = data.map(d =>
     `<span class="spark-dot${d.grounded ? "" : " miss"}" title="$${Number(d.estimated_cost_usd).toFixed(6)} · ${d.grounded ? "Grounded" : "Not grounded"}"></span>`
   ).join("");
 }
 
 function renderTrendChart(data) {
-  const ctx = document.getElementById("trend-chart").getContext("2d");
-  const labels = data.map((_, i) => `#${i + 1}`);
-  const costs = data.map(d => d.estimated_cost_usd);
-
-  // Color tokens from the design system, resolved live so the chart
-  // re-renders correctly in whichever theme is active.
-  const accent = cssVar("--accent") || "#1F6B4A";
-  const amber = cssVar("--brass") || "#8A5A1D";
-
-  // Distinguish grounded vs not grounded by SHAPE as well as hue:
-  // circles = grounded, rotated squares (pointStyle) = not grounded.
-  const pointColors = data.map(d => d.grounded ? accent : amber);
-  const pointStyles = data.map(d => d.grounded ? "circle" : "rectRot");
-
-  if (trendChart) {
-    trendChart.destroy();
+  const host = document.getElementById("trend-chart");
+  host.replaceChildren();
+  const rows = (Array.isArray(data) ? data : []).slice(-30);
+  if (!rows.length) {
+    const empty = document.createElement("p");
+    empty.className = "chart-empty";
+    empty.textContent = "A trend appears after the first query.";
+    host.appendChild(empty);
+    return;
   }
 
-  const gridColor = cssVar("--border") || "#E3E0D4";
-  const textColor = cssVar("--text-muted") || "#837E6E";
-
-  trendChart = new Chart(ctx, {
-    type: "line",
-    data: {
-      labels,
-      datasets: [{
-        label: "Cost per query ($)",
-        data: costs,
-        borderColor: accent,
-        backgroundColor: cssVar("--accent-soft") || "rgba(31, 107, 74, 0.10)",
-        pointBackgroundColor: pointColors,
-        pointBorderColor: pointColors,
-        pointRadius: 5,
-        pointHoverRadius: 7,
-        pointStyle: pointStyles,
-        tension: 0.3,
-        fill: true,
-      }],
-    },
-    options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      plugins: {
-        legend: { display: false },
-        tooltip: {
-          callbacks: {
-            label: ctx => {
-              const run = data[ctx.dataIndex] || {};
-              const verdict = run.grounded ? "Grounded" : "Not grounded";
-              const cost = typeof ctx.parsed.y === "number" ? "$" + ctx.parsed.y.toFixed(6) : "—";
-              return `${cost} · ${verdict}`;
-            },
-          },
-        },
-      },
-      scales: {
-        x: {
-          grid: { color: gridColor, drawTicks: false },
-          border: { display: false },
-          ticks: { color: textColor, font: { size: 10, family: "'IBM Plex Mono', monospace" } },
-        },
-        y: {
-          grid: { color: gridColor, drawTicks: false },
-          border: { display: false },
-          ticks: {
-            color: textColor,
-            font: { size: 10, family: "'IBM Plex Mono', monospace" },
-            callback: v => "$" + Number(v).toFixed(5),
-          },
-        },
-      },
-    },
+  const ns = "http://www.w3.org/2000/svg";
+  const make = (name, attributes = {}) => {
+    const node = document.createElementNS(ns, name);
+    Object.entries(attributes).forEach(([key, value]) => node.setAttribute(key, String(value)));
+    return node;
+  };
+  const width = 720, height = 236, left = 56, right = 16, top = 14, bottom = 34;
+  const plotWidth = width - left - right;
+  const plotHeight = height - top - bottom;
+  const costs = rows.map(row => {
+    const value = Number(row.estimated_cost_usd);
+    return Number.isFinite(value) && value > 0 ? value : 0;
   });
+  const maxCost = Math.max(...costs, 0.000001);
+  const points = costs.map((cost, index) => ({
+    x: rows.length === 1 ? left + plotWidth / 2 : left + (index / (rows.length - 1)) * plotWidth,
+    y: top + plotHeight - (cost / maxCost) * plotHeight,
+    cost,
+  }));
+  const accent = cssVar("--accent") || "#1F6B4A";
+  const brass = cssVar("--brass") || "#8A5A1D";
+  const border = cssVar("--border") || "#E3E0D4";
+  const muted = cssVar("--text-muted") || "#837E6E";
+  const svg = make("svg", { viewBox: `0 0 ${width} ${height}`, role: "img", "aria-label": `Estimated cost across the last ${rows.length} queries; circles are verified and diamonds need review` });
+  const title = make("title");
+  title.textContent = "Recent query cost and verification";
+  svg.appendChild(title);
+
+  for (let tick = 0; tick <= 2; tick += 1) {
+    const y = top + (plotHeight / 2) * tick;
+    const amount = maxCost * (1 - tick / 2);
+    svg.appendChild(make("line", { x1: left, y1: y, x2: width - right, y2: y, stroke: border, "stroke-width": 1 }));
+    const label = make("text", { x: left - 9, y: y + 4, fill: muted, "font-size": 10, "text-anchor": "end", class: "chart-axis-label" });
+    label.textContent = `$${amount.toFixed(5)}`;
+    svg.appendChild(label);
+  }
+
+  const linePath = points.map((point, index) => `${index ? "L" : "M"}${point.x.toFixed(2)},${point.y.toFixed(2)}`).join(" ");
+  const areaPath = `${linePath} L${points[points.length - 1].x.toFixed(2)},${(top + plotHeight).toFixed(2)} L${points[0].x.toFixed(2)},${(top + plotHeight).toFixed(2)} Z`;
+  svg.appendChild(make("path", { d: areaPath, fill: accent, opacity: 0.09 }));
+  svg.appendChild(make("path", { d: linePath, fill: "none", stroke: accent, "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" }));
+
+  points.forEach((point, index) => {
+    const row = rows[index];
+    const color = row.grounded ? accent : brass;
+    const marker = row.grounded
+      ? make("circle", { cx: point.x, cy: point.y, r: 4, fill: color, stroke: cssVar("--surface") || "#FBF9F4", "stroke-width": 2 })
+      : make("rect", { x: point.x - 3.5, y: point.y - 3.5, width: 7, height: 7, transform: `rotate(45 ${point.x} ${point.y})`, fill: color, stroke: cssVar("--surface") || "#FBF9F4", "stroke-width": 1.5 });
+    const when = row.created_at ? new Date(row.created_at).toLocaleString() : `Query ${index + 1}`;
+    const pointTitle = make("title");
+    pointTitle.textContent = `${when} · $${point.cost.toFixed(6)} · ${row.grounded ? "Verified" : "Needs review"}`;
+    marker.appendChild(pointTitle);
+    svg.appendChild(marker);
+  });
+
+  const first = make("text", { x: left, y: height - 9, fill: muted, "font-size": 10, class: "chart-axis-label" });
+  first.textContent = "Oldest";
+  const last = make("text", { x: width - right, y: height - 9, fill: muted, "font-size": 10, "text-anchor": "end", class: "chart-axis-label" });
+  last.textContent = "Latest";
+  svg.append(first, last);
+  host.appendChild(svg);
 }

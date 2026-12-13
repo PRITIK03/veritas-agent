@@ -3,16 +3,17 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Veritas Agent — Grounded RAG with Verification</title>
-  <meta name="description" content="Evidence-first QA agent: grounded RAG + web search, verification, source citations, and analytics. Built with LangGraph, Gemini, FAISS, Tavily, and FastAPI.">
+  <title>Veritas — Answers with evidence</title>
+  <meta name="description" content="Ask across your knowledge base and the live web. Veritas checks every answer against its sources before it lands.">
+  <meta name="theme-color" content="#F3F2EC">
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400..700&family=IBM+Plex+Mono:wght@400;500;600&family=Instrument+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/static/style.css">
 </head>
-<body>
-  <div class="app">
+<body class="auth-locked">
+  <div class="app" id="workspace" inert aria-hidden="true">
     <header class="topbar">
       <div class="topbar-left">
         <svg class="brand-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true">
@@ -25,10 +26,11 @@
         </span>
       </div>
       <nav class="tabs" role="tablist" aria-label="Sections">
-        <button class="tab active" data-tab="ask" role="tab" aria-selected="true">Ask</button>
-        <button class="tab" data-tab="history" role="tab" aria-selected="false">History</button>
-        <button class="tab" data-tab="analytics" role="tab" aria-selected="false">Analytics</button>
+        <button class="tab active" id="tab-ask" data-tab="ask" role="tab" aria-controls="panel-ask" aria-selected="true">Ask</button>
+        <button class="tab" id="tab-history" data-tab="history" role="tab" aria-controls="panel-history" aria-selected="false">History</button>
+        <button class="tab" id="tab-analytics" data-tab="analytics" role="tab" aria-controls="panel-analytics" aria-selected="false">Analytics</button>
       </nav>
+      <button id="session-lock" class="session-lock hidden" type="button">Lock</button>
       <button id="theme-toggle" class="theme-toggle" aria-label="Toggle dark mode" title="Toggle dark mode">
         <svg class="theme-icon light" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
           <circle cx="12" cy="12" r="4"/>
@@ -42,8 +44,13 @@
 
     <main class="main">
       <!-- ASK TAB -->
-      <section class="tab-panel active" data-tab="ask" role="tabpanel">
+      <section class="tab-panel active" data-tab="ask" role="tabpanel" id="panel-ask" aria-labelledby="tab-ask" tabindex="0">
         <div class="ask-container">
+          <div class="hero-copy">
+            <p class="eyebrow"><span class="eyebrow-mark" aria-hidden="true"></span>Veritas · evidence desk</p>
+            <h1 class="ask-title">An answer should show its work.</h1>
+            <p class="hero-note">Ask across your knowledge base and the live web. Every response is checked against the sources behind it.</p>
+          </div>
           <svg class="hero-art" viewBox="0 0 200 200" fill="none" aria-hidden="true">
             <path d="M100 18 162 40v52c0 44-28 74-62 88-34-14-62-44-62-88V40l62-22Z" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/>
             <path d="M76 98l18 18 32-38" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
@@ -66,7 +73,8 @@
             <button id="submit-btn" class="btn-submit">Submit</button>
           </div>
           <div class="kbd-hint"><kbd>Enter</kbd> to run · <kbd>Shift</kbd>+<kbd>Enter</kbd> for a new line</div>
-          <div class="kb-indicator"><span class="kb-dot" aria-hidden="true"></span>Indexed: Nimbus Cloud (pricing/security/API) + HR-IT Policies (remote work/expenses/security)</div>
+          <div class="kb-indicator" id="kb-indicator" role="status"><span class="kb-dot" aria-hidden="true"></span><span id="kb-status-text">Checking the knowledge base…</span></div>
+          <p class="privacy-note">Queries, answers, and source details are saved to workspace history. Leave passwords and access tokens out.</p>
           <div class="example-chips">
             <button class="example-chip" data-query="What are the storage limits on paid tiers?">What are the storage limits on paid tiers?</button>
             <button class="example-chip" data-query="What's the remote work core hours policy?">What's the remote work core hours policy?</button>
@@ -119,7 +127,7 @@
                 <div class="stat-item"><span class="stat-key">Latency</span><span id="stat-latency" class="stat-val"></span></div>
                 <div class="stat-item"><span class="stat-key">Input</span><span id="stat-input-tokens" class="stat-val"></span></div>
                 <div class="stat-item"><span class="stat-key">Output</span><span id="stat-output-tokens" class="stat-val"></span></div>
-                <div class="stat-item"><span class="stat-key">Cost</span><span id="stat-cost" class="stat-val"></span></div>
+                <div class="stat-item"><span class="stat-key">Est. cost</span><span id="stat-cost" class="stat-val"></span></div>
               </div>
               <button class="copy-btn" id="copy-run" title="Copy full run as Markdown">Copy full run as Markdown</button>
               <div id="error-banner" class="error hidden" role="alert"></div>
@@ -129,9 +137,9 @@
       </section>
 
       <!-- HISTORY TAB -->
-      <section class="tab-panel" data-tab="history" role="tabpanel">
+      <section class="tab-panel" data-tab="history" role="tabpanel" id="panel-history" aria-labelledby="tab-history" aria-hidden="true" tabindex="0">
         <div class="history-container">
-          <div class="page-title">History</div>
+          <h1 class="page-title">History</h1>
           <div id="history-loading" class="loading">Loading...</div>
           <div id="history-empty" class="empty hidden">
             <svg class="empty-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -146,9 +154,9 @@
       </section>
 
       <!-- ANALYTICS TAB -->
-      <section class="tab-panel" data-tab="analytics" role="tabpanel">
+      <section class="tab-panel" data-tab="analytics" role="tabpanel" id="panel-analytics" aria-labelledby="tab-analytics" aria-hidden="true" tabindex="0">
         <div class="analytics-container">
-          <div class="page-title">Query Analytics</div>
+          <h1 class="page-title">Query analytics</h1>
           <div id="analytics-loading" class="loading">Loading...</div>
           <div id="analytics-empty" class="empty hidden">
             <svg class="empty-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
@@ -172,12 +180,12 @@
               </div>
               <div class="metric-card">
                 <div class="metric-num" id="a-cost">$0.00</div>
-                <div class="metric-label">Avg cost</div>
+                <div class="metric-label">Avg est. cost</div>
                 <div class="spark" id="spark-cost" aria-hidden="true"></div>
               </div>
               <div class="metric-card">
                 <div class="metric-num" id="a-total-cost">$0.00</div>
-                <div class="metric-label">Total cost</div>
+                <div class="metric-label">Total est. cost</div>
                 <div class="spark" id="spark-cum" aria-hidden="true"></div>
               </div>
             </div>
@@ -200,7 +208,7 @@
                 <p class="gauge-note">Share of answers the grounding node could verify against retrieved sources.</p>
               </div>
               <div class="spark-strip" id="a-ground-strip" aria-hidden="true"></div>
-              <div class="spark-caption">Last 30 runs · blue verified / amber unverified</div>
+              <div class="spark-caption">Last 30 runs · verde verified / brass needs review</div>
             </div>
             <div class="section-block">
               <div class="section-head">
@@ -218,11 +226,9 @@
             </div>
             <div class="section-block chart-block">
               <div class="section-head">
-                <span class="section-title">Cost &amp; grounding trend</span>
+                  <span class="section-title">Estimated cost &amp; verification trend</span>
               </div>
-              <div class="chart-wrap">
-                <canvas id="trend-chart" height="200"></canvas>
-              </div>
+              <div class="chart-wrap"><div id="trend-chart" class="trend-chart" role="img" aria-label="Cost and grounding trend for recent queries"></div></div>
               <div class="chart-legend">
                 <span class="legend-item"><span class="legend-dot grounded" aria-hidden="true"></span>Grounded</span>
                 <span class="legend-item"><span class="legend-dot unverified" aria-hidden="true"></span>Not grounded</span>
@@ -234,7 +240,20 @@
     </main>
   </div>
 
-  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <main id="auth-screen" class="auth-screen">
+    <section class="auth-card" role="dialog" aria-modal="true" aria-labelledby="auth-title" aria-describedby="auth-copy">
+      <div class="auth-mark" aria-hidden="true">V</div>
+      <p class="eyebrow">Private workspace</p>
+      <h1 id="auth-title">Unlock Veritas</h1>
+      <p class="auth-copy" id="auth-copy">Veritas exchanges your access key for a short lived, HTTP only session. The key is never stored in page storage.</p>
+      <form id="auth-form" autocomplete="off">
+        <label for="auth-key">Access key</label>
+        <input id="auth-key" name="api_key" type="password" autocomplete="off" required>
+        <p id="auth-error" class="auth-error hidden" role="alert"></p>
+        <button id="auth-submit" class="btn-submit" type="submit">Open workspace <span aria-hidden="true">↗</span></button>
+      </form>
+    </section>
+  </main>
   <script src="/static/app.js"></script>
   <div id="toast-container" aria-live="polite"></div>
 </body>
