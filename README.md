@@ -140,4 +140,4 @@ The JSON response cache is disabled by default. It stores full prompts and answe
 - `python -m scripts.test_db` checks a configured PostgreSQL connection.
 - `python -m scripts.test_pipeline` is an integration smoke script that calls the configured model and database; it can use provider quota and incur charges.
 
-The interface provides Ask, History and Analytics views, a persisted theme choice, keyboard-accessible tabs, an animated execution trace, source links, copy actions and theme-aware SVG trend charts. Reduced-motion preferences are respected.
+The interface provides Ask, History and Analytics views, a persisted theme choice, keyboard-accessible tabs, an animated execution trace, source links, copy actions and theme-aware SVG trend charts. Reduced-motion preferences are respected. The preview includes sample History rows and an interactive cost trend; its sample questions reset when the page reloads.
